@@ -114,6 +114,8 @@ just sweep my_method  # the full run: 3 seeds, 100 questions; then `just pull` a
 
 Each file includes its math and paper references. Start with [mean difference](src/steering_lite/variants/mean_diff.py) or [PCA](src/steering_lite/variants/pca.py).
 
+[Attention-head output steering](src/steering_lite/variants/head_out.py) adds contrastive mean differences before the attention output projection. It supports full attention and Qwen3.5 DeltaNet. Use `sl.HeadOutC(layers=(7, 11))` for every head in those layers, or `sl.HeadOutC(layers=(7, 11), heads=((7, 2), (11, 5)))` for specific `(layer, head)` pairs. Directions are normalized once per layer after masking; `normalize=False` keeps raw differences. Head selection is manual, not the learned selection in ITI or honesty-heads.
+
 ## See also
 
 [weight-steering](https://github.com/wassname/weight-steering), [IBM AISteer360](https://github.com/IBM/AISteer360), and [repeng](https://github.com/vgel/repeng).

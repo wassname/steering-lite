@@ -32,6 +32,7 @@ from .variants.cache_mean_diff import CacheMeanDiffC
 from .variants.vjp_resid import VjpResidC
 from .variants.vjp_value import VjpValueC
 from .variants.query_steer import QuerySteerC
+from .variants.head_out import HeadOutC
 from .variants.sink_split import SinkSplitC, SinkSplitResidC
 
 __all__ = [
@@ -57,6 +58,7 @@ __all__ = [
     "VjpResidC",
     "VjpValueC",
     "QuerySteerC",
+    "HeadOutC",
     "SinkSplitC",
     "SinkSplitResidC",
     "record_activations",

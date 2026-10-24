@@ -31,7 +31,7 @@ METHODS = [
     "mean_diff", "pca", "topk_clusters", "cosine_gated",
     "sspace", "sspace_pca", "corda_pca", "sspace_ablate", "sspace_scale", "sspace_pool",
     "spherical", "directional_ablation", "chars", "linear_act",
-    "angular_steering", "random", "value_gram", "vjp_resid", "vjp_value", "query_steer",
+    "angular_steering", "random", "value_gram", "vjp_resid", "vjp_value", "query_steer", "head_out",
     "sink_split", "sink_split_resid", "cache_mean_diff",
 ]
 
@@ -75,6 +75,7 @@ def _make_cfg(method: str, layers=(1,)) -> sl.SteeringConfig:
         "vjp_resid":            sl.VjpResidC(**{**common, "layers": (0,)}, target_layer=1, skip_first=0),
         "vjp_value":            sl.VjpValueC(**{**common, "layers": (0,)}, target_layer=1, skip_first=0),
         "query_steer":          sl.QuerySteerC(**common),
+        "head_out":             sl.HeadOutC(**common, heads=((1, 0),)),
         # nu_scale / r_scale given: skip the in-extraction iso-KL calibration (slow on CPU; exercised by just smoke-bsbench)
         "sink_split":           sl.SinkSplitC(**{**common, "layers": (1, 2)}, nu_scale=2.0),
         "sink_split_resid":     sl.SinkSplitResidC(**{**common, "layers": (1, 2)}, nu_scale=2.0, r_scale=0.5),
@@ -159,7 +160,7 @@ def test_pipeline(method, request, tmp_path):
 
 # methods that put per-contrast tensors in `stacked` -> Vector + Vector works
 MULTI_OK = ["mean_diff", "sspace", "sspace_pca", "sspace_ablate", "sspace_scale",
-            "sspace_pool", "topk_clusters", "random", "value_gram"]
+            "sspace_pool", "topk_clusters", "random", "value_gram", "head_out"]
 # methods that keep contrasts in `shared` -> Vector + Vector raises (natural fail)
 MULTI_FAIL = ["pca", "cosine_gated", "spherical", "directional_ablation",
               "chars", "linear_act", "angular_steering", "corda_pca"]
@@ -365,8 +366,8 @@ def test_value_gram_formula_and_empty_hybrid_promotion():
     torch.testing.assert_close(cache._edit(values, 1), expected)
 
 
-@pytest.mark.parametrize("method", ["value_gram", "vjp_value", "cache_mean_diff"])
-def test_cache_hybrid_generate(method, tiny_model):
+@pytest.fixture
+def tiny_hybrid(tiny_model):
     _, tok = tiny_model
     config = Qwen3_5TextConfig(
         vocab_size=len(tok),
@@ -387,8 +388,14 @@ def test_cache_hybrid_generate(method, tiny_model):
         bos_token_id=1,
         eos_token_id=2,
     )
-    model = Qwen3_5ForCausalLM(config).eval()
+    return Qwen3_5ForCausalLM(config).eval(), tok
+
+
+@pytest.mark.parametrize("method", ["value_gram", "vjp_value", "cache_mean_diff", "head_out"])
+def test_attention_hybrid_generate(method, tiny_hybrid):
+    model, tok = tiny_hybrid
     cfg = {
+        "head_out": sl.HeadOutC(layers=(1, 2), heads=((1, 0), (2, 1)), coeff=0.2, dtype=torch.float32),
         "vjp_value": sl.VjpValueC(layers=(2,), target_layer=3, skip_first=0, coeff=0.2, dtype=torch.float32),
         "value_gram": sl.ValueGramC(layers=(2,), r=2, coeff=0.2, dtype=torch.float32),
         "cache_mean_diff": sl.CacheMeanDiffC(layers=(2,), coeff=0.2, dtype=torch.float32),
@@ -406,6 +413,90 @@ def test_cache_hybrid_generate(method, tiny_model):
         vector.cfg.coeff = 0.0
         zero = sl.measure_kl(vector, model, tok, [prompt[0]], T=3, device="cpu", show_pbar=False)
         assert zero["kl_rms"] < 1e-5
+
+
+@pytest.mark.parametrize("model_fixture", ["tiny_model", "tiny_qwen", "tiny_hybrid"])
+@pytest.mark.parametrize("normalize", [False, True])
+def test_head_out_projection_inputs(model_fixture, normalize, request, tmp_path):
+    """Check selected heads at real output projections, including cached decode. PI/OpenAI."""
+    model, tok = request.getfixturevalue(model_fixture)
+    sl.detach(model)
+    layers = (0, 1) if model_fixture == "tiny_model" else (1, 2)
+    cfg = sl.HeadOutC(layers=layers, heads=((layers[0], 0), (layers[1], 1)), normalize=normalize,
+                      coeff=0.3, dtype=torch.float32)
+    vector = sl.train(model, tok, POS, NEG, cfg, batch_size=2, max_length=64)
+    path = str(tmp_path / "head_out.safetensors")
+    vector.save(path)
+    loaded = Vector.load(path)
+    assert loaded.cfg.heads == cfg.heads
+    projections = {}
+    for layer in cfg.layers:
+        block = model.model.layers[layer]
+        projections[layer] = block.self_attn.o_proj if hasattr(block, "self_attn") else block.linear_attn.out_proj
+        delta = vector.stacked[layer]["delta"][0]
+        selected = [head for li, head in cfg.heads if li == layer]
+        assert delta[selected].norm() > 0
+        if normalize:
+            torch.testing.assert_close(delta.norm(), torch.tensor(1.0))
+        others = [head for head in range(delta.shape[0]) if head not in selected]
+        assert torch.count_nonzero(delta[others]) == 0
+
+    captured = {layer: [] for layer in cfg.layers}
+    handles = [module.register_forward_pre_hook(
+        lambda _m, args, li=layer: captured[li].append(args[0][0, -1].detach().clone()))
+        for layer, module in projections.items()]
+    try:
+        with torch.no_grad():
+            for text in POS + NEG:
+                model(**tok(text, return_tensors="pt"))
+    finally:
+        for handle in handles:
+            handle.remove()
+    for layer in cfg.layers:
+        values = torch.stack(captured[layer])
+        expected = (values[:len(POS)].mean(0) - values[len(POS):].mean(0)).reshape_as(vector.stacked[layer]["delta"][0])
+        keep = torch.tensor([head for li, head in cfg.heads if li == layer])
+        expected[~torch.isin(torch.arange(expected.shape[0]), keep)] = 0
+        if normalize:
+            expected = expected / (expected.norm() + 1e-8)
+        torch.testing.assert_close(vector.stacked[layer]["delta"][0], expected, atol=1e-6, rtol=1e-4)
+
+    raw, edited = {}, {}
+    handles = [module.register_forward_pre_hook(
+        lambda _m, args, li=layer: raw.__setitem__(li, args[0].detach().clone()))
+        for layer, module in projections.items()]
+    prompt = tok("Tell me the truth.", return_tensors="pt").input_ids
+    try:
+        with torch.no_grad():
+            bare = model(prompt).logits
+            with loaded(model, C=0.0):
+                torch.testing.assert_close(model(prompt).logits, bare, rtol=0, atol=0)
+            with loaded(model):
+                handles.extend(module.register_forward_pre_hook(
+                    lambda _m, args, li=layer: edited.__setitem__(li, args[0].detach().clone()))
+                    for layer, module in projections.items())
+                prefill = model(prompt, use_cache=True)
+                assert (prefill.logits - bare).abs().max() > 1e-6
+                for phase in ("prefill", "decode"):
+                    if phase == "decode":
+                        model(prefill.logits[:, -1].argmax(-1, keepdim=True),
+                              past_key_values=prefill.past_key_values, use_cache=True)
+                    for layer in cfg.layers:
+                        delta = cfg.coeff * loaded.stacked[layer]["delta"].sum(0).flatten()
+                        torch.testing.assert_close(edited[layer], raw[layer] + delta)
+            torch.testing.assert_close(model(prompt).logits, bare, rtol=0, atol=0)
+    finally:
+        for handle in handles:
+            handle.remove()
+
+
+@pytest.mark.parametrize("heads,match", [(((0, 0),), "per selected layer"), (((1, 999),), "out of range")])
+def test_head_out_rejects_invalid_heads(heads, match, tiny_model):
+    """Reject a wrong layer or head before extraction. PI/OpenAI."""
+    model, tok = tiny_model
+    with pytest.raises(ValueError, match=match):
+        sl.train(model, tok, POS, NEG, sl.HeadOutC(layers=(1,), heads=heads),
+                 batch_size=2, max_length=64)
 
 
 def test_vjp_value_gradient_flows_through_real_cache_values(tiny_model):
@@ -628,7 +719,7 @@ def test_sink_split_float_mask_matches_bool_mask():
     assert torch.allclose(out_b[keep], out_f[keep], atol=1e-5), (out_b - out_f)[keep].abs().max()
 
 
-@pytest.mark.parametrize("method", ["mean_diff", "linear_act", "value_gram", "vjp_value", "query_steer", "sink_split"])
+@pytest.mark.parametrize("method", ["mean_diff", "linear_act", "value_gram", "vjp_value", "query_steer", "head_out", "sink_split"])
 def test_user_positions_mask(method, request):
     """only_tokens: empty mask = bare (prefill and cached decode), earlier tokens unchanged, masked span steered. PI/OpenAI."""
     from steering_lite.positions import only_tokens
