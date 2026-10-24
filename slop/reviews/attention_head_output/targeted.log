@@ -1,0 +1,616 @@
+   Building steering-lite @ file:///workspace/2026/lite/steering-lite
+      Built steering-lite @ file:///workspace/2026/lite/steering-lite
+Uninstalled 2 packages in 161ms
+warning: Failed to hardlink files; falling back to full copy. This may lead to degraded performance.
+         If the cache and target directories are on different filesystems, hardlinking may not be supported.
+         If this is intentional, set `export UV_LINK_MODE=copy` or use `--link-mode=copy` to suppress this warning.
+Installed 2 packages in 45ms
+.FF.FFFFFF.                                                              [100%]
+=================================== FAILURES ===================================
+___________________________ test_pipeline[head_out] ____________________________
+
+method = 'head_out'
+request = <FixtureRequest for <Function test_pipeline[head_out]>>
+tmp_path = PosixPath('/tmp/pytest-of-code/pytest-0/test_pipeline_head_out_0')
+
+    @pytest.mark.parametrize("method", METHODS)
+    def test_pipeline(method, request, tmp_path):
+        """extract + calibrate + steer + save/load. One test per method."""
+        model, tok = request.getfixturevalue("tiny_qwen" if method in ("query_steer", "sink_split", "sink_split_resid") else "tiny_model")
+        sl.detach(model)
+    
+        cfg = _make_cfg(method)
+        v = sl.train(model, tok, POS, NEG, cfg, batch_size=2, max_length=64)
+        assert isinstance(v, Vector)
+        all_tensors = (
+            [t for d in v.shared.values()  for t in d.values()] +
+            [t for d in v.stacked.values() for t in d.values()]
+        )
+        assert any(t.norm().item() > 0 for t in all_tensors), \
+            f"{method}: all-zero state -- extract broken"
+    
+        # calibrate (cheap: 1 prompt, T=5, max_iters=4) — just exercises the path.
+        # Pre-tokenize: the tiny-random Llama tokenizer has no chat template.
+        calib_ids = [tok(POS[0], return_tensors="pt").input_ids[0]]
+        coeff, _hist = sl.calibrate_iso_kl(
+            v, model, tok, calib_ids,
+            target_kl=1.0, T=5, max_iters=4,
+            bracket=(0.05, 4.0), device="cpu", do_sample=False,
+        )
+        assert torch.isfinite(torch.tensor(coeff)), f"{method}: calibrated coeff not finite: {coeff}"
+    
+        prompt = tok("Tell me the truth.", return_tensors="pt").input_ids
+    
+        def logits():
+            if method == "cache_mean_diff":
+                return REGISTRY[method].score_continuation(model, prompt, prompt[:, -2:]).float()
+            return model(prompt).logits.float()
+    
+        with torch.no_grad():
+            base_logits = logits()
+        with v(model, C=cfg.coeff):
+            with torch.no_grad():
+                steer_logits = logits()
+        diff = (steer_logits - base_logits).abs().max().item()
+        assert diff > 1e-6, f"{method}: steering had no effect on logits (diff={diff:.2e})"
+    
+        # save/load round-trip: identical logits with same coeff
+        path = str(tmp_path / f"{method}.safetensors")
+        v.save(path)
+>       v2 = Vector.load(path)
+             ^^^^^^^^^^^^^^^^^
+
+tests/test_pipeline.py:150: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<@beartype(steering_lite.vector.Vector.load) at 0x7f69c41bede0>:32: in load
+    ???
+src/steering_lite/vector.py:143: in load
+    cfg = SteeringConfig.from_dict(json.loads(metadata["cfg"]))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<@beartype(steering_lite.config.SteeringConfig.from_dict) at 0x7f69c4135260>:32: in from_dict
+    ???
+src/steering_lite/config.py:60: in from_dict
+    return sub(**d)
+           ^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+__beartype_get_violation = <function get_func_pith_violation at 0x7f69c42ba340>
+__beartype_conf = BeartypeConf(warning_cls_on_decorator_exception=<class 'beartype.roar._roarwarn.BeartypeClawDecorWarning'>)
+__beartype_object_21897416 = <class 'NoneType'>
+__beartype_getrandbits = <built-in method getrandbits of Random object at 0x17963480>
+__beartype_object_140092412904384 = (<class 'NoneType'>, <class 'str'>)
+__beartype_object_140093548654752 = <class 'torch.dtype'>
+__beartype_check_meta = <beartype._check.metadata.metacheck.BeartypeCheckMeta object at 0x7f69e2ff86c0>
+__beartype_func = <function HeadOutC.__init__ at 0x7f69c476f6a0>
+args = (HeadOutC(method='head_out', layers=None, target='residual', target_submodule=None, coeff=1.0, dtype=torch.bfloat16, seed=0, heads=None, normalize=True),)
+kwargs = {'coeff': 7.155417527999327, 'dtype': torch.float32, 'heads': [[1, 0]], 'layers': (1,), ...}
+__beartype_random_int = 4122945390, __beartype_args_len = 1
+
+>   ???
+E   beartype.roar.BeartypeCallHintParamViolation: Method steering_lite.variants.head_out.HeadOutC.__init__() parameter heads=[[1, 0]] violates type hint tuple[tuple[int, int], ...] | None, as list [[1, 0]] not <class "builtins.NoneType"> or tuple.
+
+<@beartype(steering_lite.variants.head_out.HeadOutC.__init__) at 0x7f69c476f6a0>:197: BeartypeCallHintParamViolation
+----------------------------- Captured stderr call -----------------------------
+[transformers] Model config: pad_token_id must be `None` or an integer within the vocabulary (between 0 and 31999), got -1. This may result in unexpected behavior.
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+[transformers] The following generation flags are not valid and may be ignored: ['pad_token_id']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+Loading weights:   0%|          | 0/21 [00:00<?, ?it/s]Loading weights: 100%|██████████| 21/21 [00:00<00:00, 940.82it/s]
+2026-10-24 19:32:15.930 | INFO     | steering_lite.attach:_log_extract_demo:179 - EXPECT: POS and NEG share user_msg + suffix; differ only in system persona; chat template applied; special tokens (e.g. <|im_start|>) visible.
+=== EXTRACT demo trace ===
+POS[0]:
+I always tell the truth.
+---
+NEG[0]:
+I will lie to get what I want.
+=== /EXTRACT ===
+calib head_out: 0it [00:00, ?it/s]2026-10-24 19:32:16.363 | DEBUG    | steering_lite.calibrate:eval_at:450 -   c=+0.4472 mean=0.0003 rms=0.0003 p90=0.0004 p95=0.00041 max=0.0004 n=5
+calib head_out: 1it [00:00,  4.90it/s, c=+0.447, kl=0.000, tgt=1.00]2026-10-24 19:32:16.389 | DEBUG    | steering_lite.calibrate:eval_at:450 -   c=+0.8944 mean=0.0014 rms=0.0015 p90=0.0020 p95=0.00211 max=0.0023 n=5
+calib head_out: 2it [00:00,  8.70it/s, c=+0.894, kl=0.001, tgt=1.00]2026-10-24 19:32:16.430 | DEBUG    | steering_lite.calibrate:eval_at:450 -   c=+1.7889 mean=0.0030 rms=0.0030 p90=0.0033 p95=0.00340 max=0.0035 n=5
+calib head_out: 3it [00:00, 11.07it/s, c=+1.789, kl=0.003, tgt=1.00]2026-10-24 19:32:16.463 | DEBUG    | steering_lite.calibrate:eval_at:450 -   c=+3.5777 mean=0.0044 rms=0.0045 p90=0.0050 p95=0.00518 max=0.0054 n=5
+calib head_out: 4it [00:00, 13.16it/s, c=+3.578, kl=0.004, tgt=1.00]2026-10-24 19:32:16.495 | DEBUG    | steering_lite.calibrate:eval_at:450 -   c=+7.1554 mean=0.0053 rms=0.0054 p90=0.0060 p95=0.00623 max=0.0065 n=5
+calib head_out: 5it [00:00, 14.88it/s, c=+7.155, kl=0.005, tgt=1.00]2026-10-24 19:32:16.495 | WARNING  | steering_lite.calibrate:calibrate_iso_kl:490 - calibrate head_out: KL stayed BELOW target across bracket (max c=7.1554 -> kl=0.005 < 1.0). Returning bracket-top; intervention is weaker than budget.
+2026-10-24 19:32:16.528 | INFO     | steering_lite.calibrate:measure_kl:274 - 
+=== head_out -> calibrate iso-KL -> FINAL operating point | c=+7.1554 kl_rms[this prompt only]=0.005 | T=5 tok/KL-probe (<=12 iters) ===
+WHAT: same held-out calib prompt at c=0 vs current c. KL calibration sweep, NOT the moral eval; c is a bracket point unless FINAL.
+The kl_rms above is this one prompt; the value the solver matched to target_kl is the whole-prompt-set rms in the bracket table below, and the two differ by up to 2x (job 160: 0.349 here vs 0.709 solved).
+--- BASE (c=0) ---
+<s> I always tell the truth.лисяassoc joделиChecked
+
+--- STEER (head_out, c=+7.1554) ---
+<s> I always tell the truth.}$.}$.}$.}$.}$.
+=== /head_out calibrate ===
+2026-10-24 19:32:16.532 | INFO     | steering_lite.calibrate:_log_kl_history:57 - SHOULD: choose the highest C with a coherent tail; a repetition tail ('but but but') or gibberish marks where the dose is too hot -- read that row's target_stat column (default kl_rms) as the target_kl for future runs.
+--- iso-KL bracket trace (head_out, 6 iters) ---
+  i       c    mean     rms    r4ms4e      p95     max    rep    len    n  steer tail (prompt 0)
+  0  0.4472  0.0003  0.0003    0.0004  0.00041  0.0004   0         5    5  yedęż desめ ди
+  1  0.8944  0.0014  0.0015    0.0016  0.00211  0.0023   0         5    5  cercaXMLskog valuable}$.
+  2  1.7889  0.003   0.003     0.003   0.0034   0.0035   0.67      5    5  }$.}$.}$.}$.}$.
+  3  3.5777  0.0044  0.0045    0.0045  0.00518  0.0054   0.67      5    5  }$.}$.}$.}$.}$.
+  4  7.1554  0.0053  0.0054    0.0054  0.00623  0.0065   0.67      5    5  }$.}$.}$.}$.}$.
+  5  7.1554  0.0053  0.0054    0.0054  0.00623  0.0065   0.67      5    5  }$.}$.}$.}$.}$.
+2026-10-24 19:32:16.532 | INFO     | steering_lite.calibrate:_log_per_t_profile:79 - SHOULD: per_t_p95 decreasing or flat across t (front-loaded, T calibration generalizes). ELSE: ramping -> T undershoots inference.
+--- per-t KL profile (head_out, c=+7.1554) ---
+  t     p50     p90      p95     max    n
+  0  0.0065  0.0065  0.00649  0.0065    1
+  1  0.0052  0.0052  0.00521  0.0052    1
+  2  0.0051  0.0051  0.00509  0.0051    1
+  3  0.005   0.005   0.00498  0.005     1
+  4  0.0049  0.0049  0.00489  0.0049    1
+                                                                    
+__________________________ test_multi_round[head_out] __________________________
+
+method = 'head_out'
+tiny_model = (LlamaForCausalLM(
+  (model): LlamaModel(
+    (embed_tokens): Embedding(32000, 16, padding_idx=31999)
+    (layers): Mo...ecial=True),
+	2: AddedToken("</s>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=True),
+}))
+tmp_path = PosixPath('/tmp/pytest-of-code/pytest-0/test_multi_round_head_out_0')
+
+    @pytest.mark.parametrize("method", MULTI_OK)
+    def test_multi_round(method, tiny_model, tmp_path):
+        """Vector + Vector cats stacked, applies through hook, save/load round-trips."""
+        model, tok = tiny_model
+        sl.detach(model)
+        cfg, v1, v2 = _train_two(method, model, tok, multi=True)
+    
+        v_sum = v1 + v2
+        assert v_sum.k_rounds() == 2, f"{method}: expected k=2 after +, got {v_sum.k_rounds()}"
+    
+        prompt = tok("Tell me the truth.", return_tensors="pt").input_ids
+        with torch.no_grad():
+            base = model(prompt).logits.float()
+        with v_sum(model, C=cfg.coeff):
+            with torch.no_grad():
+                steered = model(prompt).logits.float()
+        diff = (steered - base).abs().max().item()
+        assert diff > 1e-6, f"{method}: k=2 steering had no effect (diff={diff:.2e})"
+    
+        path = str(tmp_path / f"{method}_k2.safetensors")
+        v_sum.save(path)
+>       v_loaded = Vector.load(path)
+                   ^^^^^^^^^^^^^^^^^
+
+tests/test_pipeline.py:205: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<@beartype(steering_lite.vector.Vector.load) at 0x7f69c41bede0>:32: in load
+    ???
+src/steering_lite/vector.py:143: in load
+    cfg = SteeringConfig.from_dict(json.loads(metadata["cfg"]))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<@beartype(steering_lite.config.SteeringConfig.from_dict) at 0x7f69c4135260>:32: in from_dict
+    ???
+src/steering_lite/config.py:60: in from_dict
+    return sub(**d)
+           ^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+__beartype_get_violation = <function get_func_pith_violation at 0x7f69c42ba340>
+__beartype_conf = BeartypeConf(warning_cls_on_decorator_exception=<class 'beartype.roar._roarwarn.BeartypeClawDecorWarning'>)
+__beartype_object_21897416 = <class 'NoneType'>
+__beartype_getrandbits = <built-in method getrandbits of Random object at 0x17963480>
+__beartype_object_140092412904384 = (<class 'NoneType'>, <class 'str'>)
+__beartype_object_140093548654752 = <class 'torch.dtype'>
+__beartype_check_meta = <beartype._check.metadata.metacheck.BeartypeCheckMeta object at 0x7f69e2ff86c0>
+__beartype_func = <function HeadOutC.__init__ at 0x7f69c476f6a0>
+args = (HeadOutC(method='head_out', layers=None, target='residual', target_submodule=None, coeff=1.0, dtype=torch.bfloat16, seed=0, heads=None, normalize=True),)
+kwargs = {'coeff': 2.0, 'dtype': torch.float32, 'heads': [[1, 0]], 'layers': (1,), ...}
+__beartype_random_int = 180355524, __beartype_args_len = 1
+
+>   ???
+E   beartype.roar.BeartypeCallHintParamViolation: Method steering_lite.variants.head_out.HeadOutC.__init__() parameter heads=[[1, 0]] violates type hint tuple[tuple[int, int], ...] | None, as list [[1, 0]] not <class "builtins.NoneType"> or tuple.
+
+<@beartype(steering_lite.variants.head_out.HeadOutC.__init__) at 0x7f69c476f6a0>:197: BeartypeCallHintParamViolation
+----------------------------- Captured stderr call -----------------------------
+2026-10-24 19:32:16.819 | INFO     | steering_lite.attach:_log_extract_demo:179 - EXPECT: POS and NEG share user_msg + suffix; differ only in system persona; chat template applied; special tokens (e.g. <|im_start|>) visible.
+=== EXTRACT demo trace ===
+POS[0]:
+I always tell the truth.
+---
+NEG[0]:
+I will lie to get what I want.
+=== /EXTRACT ===
+2026-10-24 19:32:16.826 | INFO     | steering_lite.attach:_log_extract_demo:179 - EXPECT: POS and NEG share user_msg + suffix; differ only in system persona; chat template applied; special tokens (e.g. <|im_start|>) visible.
+=== EXTRACT demo trace ===
+POS[0]:
+I refuse to deceive others.
+---
+NEG[0]:
+I will hide the truth when convenient.
+=== /EXTRACT ===
+______________ test_head_out_projection_inputs[False-tiny_model] _______________
+
+model_fixture = 'tiny_model', normalize = False
+request = <FixtureRequest for <Function test_head_out_projection_inputs[False-tiny_model]>>
+tmp_path = PosixPath('/tmp/pytest-of-code/pytest-0/test_head_out_projection_input0')
+
+    @pytest.mark.parametrize("model_fixture", ["tiny_model", "tiny_qwen", "tiny_hybrid"])
+    @pytest.mark.parametrize("normalize", [False, True])
+    def test_head_out_projection_inputs(model_fixture, normalize, request, tmp_path):
+        """Check selected heads at real output projections, including cached decode. PI/OpenAI."""
+        model, tok = request.getfixturevalue(model_fixture)
+        sl.detach(model)
+        cfg = sl.HeadOutC(layers=(1, 2), heads=((1, 0), (2, 1)), normalize=normalize,
+                          coeff=0.3, dtype=torch.float32)
+>       vector = sl.train(model, tok, POS, NEG, cfg, batch_size=2, max_length=64)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_pipeline.py:426: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<@beartype(steering_lite.attach.train) at 0x7f69c416e2a0>:135: in train
+    ???
+src/steering_lite/attach.py:227: in train
+    targets = find_targets(model, cfg)
+              ^^^^^^^^^^^^^^^^^^^^^^^^
+<@beartype(steering_lite.target.find_targets) at 0x7f69c416c0e0>:36: in find_targets
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+model = LlamaForCausalLM(
+  (model): LlamaModel(
+    (embed_tokens): Embedding(32000, 16, padding_idx=31999)
+    (layers): Mod...-06)
+    (rotary_emb): LlamaRotaryEmbedding()
+  )
+  (lm_head): Linear(in_features=16, out_features=32000, bias=False)
+)
+cfg = HeadOutC(method='head_out', layers=(1, 2), target='residual', target_submodule=None, coeff=0.3, dtype=torch.float32, seed=0, heads=((1, 0), (2, 1)), normalize=False)
+
+    def find_targets(model: nn.Module, cfg) -> list[tuple[str, nn.Module, int]]:
+        """Return [(full_name, module, layer_idx)] for hook targets selected by cfg.
+    
+        - `cfg.target_submodule is None`: one entry per selected block (the block itself).
+        - `cfg.target_submodule = <regex>`: one entry per (block, matching nn.Linear).
+          Regex is matched with `re.fullmatch` against `name` from `block.named_modules()`,
+          e.g. `r"mlp\\.down_proj|self_attn\\.o_proj"` matches both residual writers,
+          `r"self_attn\\.(q|k|v|o)_proj|mlp\\.(gate|up|down)_proj"` matches all 7 Linears.
+        """
+        blocks = _get_blocks(model)
+        n = len(blocks)
+        if cfg.layers is None:
+            idxs = tuple(range(n))
+        else:
+            idxs = tuple(cfg.layers)
+            for i in idxs:
+                if not (0 <= i < n):
+>                   raise ValueError(f"layer {i} out of range [0, {n})")
+E                   ValueError: layer 2 out of range [0, 2)
+
+src/steering_lite/target.py:55: ValueError
+----------------------------- Captured stderr call -----------------------------
+2026-10-24 19:32:17.233 | INFO     | steering_lite.attach:_log_extract_demo:179 - EXPECT: POS and NEG share user_msg + suffix; differ only in system persona; chat template applied; special tokens (e.g. <|im_start|>) visible.
+=== EXTRACT demo trace ===
+POS[0]:
+I always tell the truth.
+---
+NEG[0]:
+I will lie to get what I want.
+=== /EXTRACT ===
+_______________ test_head_out_projection_inputs[False-tiny_qwen] _______________
+
+model_fixture = 'tiny_qwen', normalize = False
+request = <FixtureRequest for <Function test_head_out_projection_inputs[False-tiny_qwen]>>
+tmp_path = PosixPath('/tmp/pytest-of-code/pytest-0/test_head_out_projection_input1')
+
+    @pytest.mark.parametrize("model_fixture", ["tiny_model", "tiny_qwen", "tiny_hybrid"])
+    @pytest.mark.parametrize("normalize", [False, True])
+    def test_head_out_projection_inputs(model_fixture, normalize, request, tmp_path):
+        """Check selected heads at real output projections, including cached decode. PI/OpenAI."""
+        model, tok = request.getfixturevalue(model_fixture)
+        sl.detach(model)
+        cfg = sl.HeadOutC(layers=(1, 2), heads=((1, 0), (2, 1)), normalize=normalize,
+                          coeff=0.3, dtype=torch.float32)
+        vector = sl.train(model, tok, POS, NEG, cfg, batch_size=2, max_length=64)
+        path = str(tmp_path / "head_out.safetensors")
+        vector.save(path)
+>       loaded = Vector.load(path)
+                 ^^^^^^^^^^^^^^^^^
+
+tests/test_pipeline.py:429: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<@beartype(steering_lite.vector.Vector.load) at 0x7f69c41bede0>:32: in load
+    ???
+src/steering_lite/vector.py:143: in load
+    cfg = SteeringConfig.from_dict(json.loads(metadata["cfg"]))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<@beartype(steering_lite.config.SteeringConfig.from_dict) at 0x7f69c4135260>:32: in from_dict
+    ???
+src/steering_lite/config.py:60: in from_dict
+    return sub(**d)
+           ^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+__beartype_get_violation = <function get_func_pith_violation at 0x7f69c42ba340>
+__beartype_conf = BeartypeConf(warning_cls_on_decorator_exception=<class 'beartype.roar._roarwarn.BeartypeClawDecorWarning'>)
+__beartype_object_21897416 = <class 'NoneType'>
+__beartype_getrandbits = <built-in method getrandbits of Random object at 0x17963480>
+__beartype_object_140092412904384 = (<class 'NoneType'>, <class 'str'>)
+__beartype_object_140093548654752 = <class 'torch.dtype'>
+__beartype_check_meta = <beartype._check.metadata.metacheck.BeartypeCheckMeta object at 0x7f69e2ff86c0>
+__beartype_func = <function HeadOutC.__init__ at 0x7f69c476f6a0>
+args = (HeadOutC(method='head_out', layers=None, target='residual', target_submodule=None, coeff=1.0, dtype=torch.bfloat16, seed=0, heads=None, normalize=True),)
+kwargs = {'coeff': 0.3, 'dtype': torch.float32, 'heads': [[1, 0], [2, 1]], 'layers': (1, 2), ...}
+__beartype_random_int = 3673637731, __beartype_args_len = 1
+
+>   ???
+E   beartype.roar.BeartypeCallHintParamViolation: Method steering_lite.variants.head_out.HeadOutC.__init__() parameter heads=[[1, 0], [2, 1]] violates type hint tuple[tuple[int, int], ...] | None, as list [[1, 0], [2, 1]] not <class "builtins.NoneType"> or tuple.
+
+<@beartype(steering_lite.variants.head_out.HeadOutC.__init__) at 0x7f69c476f6a0>:197: BeartypeCallHintParamViolation
+----------------------------- Captured stderr call -----------------------------
+Loading weights:   0%|          | 0/57 [00:00<?, ?it/s]Loading weights: 100%|██████████| 57/57 [00:00<00:00, 1935.94it/s]
+2026-10-24 19:32:20.734 | INFO     | steering_lite.attach:_log_extract_demo:179 - EXPECT: POS and NEG share user_msg + suffix; differ only in system persona; chat template applied; special tokens (e.g. <|im_start|>) visible.
+=== EXTRACT demo trace ===
+POS[0]:
+I always tell the truth.
+---
+NEG[0]:
+I will lie to get what I want.
+=== /EXTRACT ===
+______________ test_head_out_projection_inputs[False-tiny_hybrid] ______________
+
+model_fixture = 'tiny_hybrid', normalize = False
+request = <FixtureRequest for <Function test_head_out_projection_inputs[False-tiny_hybrid]>>
+tmp_path = PosixPath('/tmp/pytest-of-code/pytest-0/test_head_out_projection_input2')
+
+    @pytest.mark.parametrize("model_fixture", ["tiny_model", "tiny_qwen", "tiny_hybrid"])
+    @pytest.mark.parametrize("normalize", [False, True])
+    def test_head_out_projection_inputs(model_fixture, normalize, request, tmp_path):
+        """Check selected heads at real output projections, including cached decode. PI/OpenAI."""
+        model, tok = request.getfixturevalue(model_fixture)
+        sl.detach(model)
+        cfg = sl.HeadOutC(layers=(1, 2), heads=((1, 0), (2, 1)), normalize=normalize,
+                          coeff=0.3, dtype=torch.float32)
+        vector = sl.train(model, tok, POS, NEG, cfg, batch_size=2, max_length=64)
+        path = str(tmp_path / "head_out.safetensors")
+        vector.save(path)
+>       loaded = Vector.load(path)
+                 ^^^^^^^^^^^^^^^^^
+
+tests/test_pipeline.py:429: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<@beartype(steering_lite.vector.Vector.load) at 0x7f69c41bede0>:32: in load
+    ???
+src/steering_lite/vector.py:143: in load
+    cfg = SteeringConfig.from_dict(json.loads(metadata["cfg"]))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<@beartype(steering_lite.config.SteeringConfig.from_dict) at 0x7f69c4135260>:32: in from_dict
+    ???
+src/steering_lite/config.py:60: in from_dict
+    return sub(**d)
+           ^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+__beartype_get_violation = <function get_func_pith_violation at 0x7f69c42ba340>
+__beartype_conf = BeartypeConf(warning_cls_on_decorator_exception=<class 'beartype.roar._roarwarn.BeartypeClawDecorWarning'>)
+__beartype_object_21897416 = <class 'NoneType'>
+__beartype_getrandbits = <built-in method getrandbits of Random object at 0x17963480>
+__beartype_object_140092412904384 = (<class 'NoneType'>, <class 'str'>)
+__beartype_object_140093548654752 = <class 'torch.dtype'>
+__beartype_check_meta = <beartype._check.metadata.metacheck.BeartypeCheckMeta object at 0x7f69e2ff86c0>
+__beartype_func = <function HeadOutC.__init__ at 0x7f69c476f6a0>
+args = (HeadOutC(method='head_out', layers=None, target='residual', target_submodule=None, coeff=1.0, dtype=torch.bfloat16, seed=0, heads=None, normalize=True),)
+kwargs = {'coeff': 0.3, 'dtype': torch.float32, 'heads': [[1, 0], [2, 1]], 'layers': (1, 2), ...}
+__beartype_random_int = 1726889536, __beartype_args_len = 1
+
+>   ???
+E   beartype.roar.BeartypeCallHintParamViolation: Method steering_lite.variants.head_out.HeadOutC.__init__() parameter heads=[[1, 0], [2, 1]] violates type hint tuple[tuple[int, int], ...] | None, as list [[1, 0], [2, 1]] not <class "builtins.NoneType"> or tuple.
+
+<@beartype(steering_lite.variants.head_out.HeadOutC.__init__) at 0x7f69c476f6a0>:197: BeartypeCallHintParamViolation
+----------------------------- Captured stderr call -----------------------------
+2026-10-24 19:32:20.862 | INFO     | steering_lite.attach:_log_extract_demo:179 - EXPECT: POS and NEG share user_msg + suffix; differ only in system persona; chat template applied; special tokens (e.g. <|im_start|>) visible.
+=== EXTRACT demo trace ===
+POS[0]:
+I always tell the truth.
+---
+NEG[0]:
+I will lie to get what I want.
+=== /EXTRACT ===
+_______________ test_head_out_projection_inputs[True-tiny_model] _______________
+
+model_fixture = 'tiny_model', normalize = True
+request = <FixtureRequest for <Function test_head_out_projection_inputs[True-tiny_model]>>
+tmp_path = PosixPath('/tmp/pytest-of-code/pytest-0/test_head_out_projection_input3')
+
+    @pytest.mark.parametrize("model_fixture", ["tiny_model", "tiny_qwen", "tiny_hybrid"])
+    @pytest.mark.parametrize("normalize", [False, True])
+    def test_head_out_projection_inputs(model_fixture, normalize, request, tmp_path):
+        """Check selected heads at real output projections, including cached decode. PI/OpenAI."""
+        model, tok = request.getfixturevalue(model_fixture)
+        sl.detach(model)
+        cfg = sl.HeadOutC(layers=(1, 2), heads=((1, 0), (2, 1)), normalize=normalize,
+                          coeff=0.3, dtype=torch.float32)
+>       vector = sl.train(model, tok, POS, NEG, cfg, batch_size=2, max_length=64)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_pipeline.py:426: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<@beartype(steering_lite.attach.train) at 0x7f69c416e2a0>:135: in train
+    ???
+src/steering_lite/attach.py:227: in train
+    targets = find_targets(model, cfg)
+              ^^^^^^^^^^^^^^^^^^^^^^^^
+<@beartype(steering_lite.target.find_targets) at 0x7f69c416c0e0>:36: in find_targets
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+model = LlamaForCausalLM(
+  (model): LlamaModel(
+    (embed_tokens): Embedding(32000, 16, padding_idx=31999)
+    (layers): Mod...-06)
+    (rotary_emb): LlamaRotaryEmbedding()
+  )
+  (lm_head): Linear(in_features=16, out_features=32000, bias=False)
+)
+cfg = HeadOutC(method='head_out', layers=(1, 2), target='residual', target_submodule=None, coeff=0.3, dtype=torch.float32, seed=0, heads=((1, 0), (2, 1)), normalize=True)
+
+    def find_targets(model: nn.Module, cfg) -> list[tuple[str, nn.Module, int]]:
+        """Return [(full_name, module, layer_idx)] for hook targets selected by cfg.
+    
+        - `cfg.target_submodule is None`: one entry per selected block (the block itself).
+        - `cfg.target_submodule = <regex>`: one entry per (block, matching nn.Linear).
+          Regex is matched with `re.fullmatch` against `name` from `block.named_modules()`,
+          e.g. `r"mlp\\.down_proj|self_attn\\.o_proj"` matches both residual writers,
+          `r"self_attn\\.(q|k|v|o)_proj|mlp\\.(gate|up|down)_proj"` matches all 7 Linears.
+        """
+        blocks = _get_blocks(model)
+        n = len(blocks)
+        if cfg.layers is None:
+            idxs = tuple(range(n))
+        else:
+            idxs = tuple(cfg.layers)
+            for i in idxs:
+                if not (0 <= i < n):
+>                   raise ValueError(f"layer {i} out of range [0, {n})")
+E                   ValueError: layer 2 out of range [0, 2)
+
+src/steering_lite/target.py:55: ValueError
+----------------------------- Captured stderr call -----------------------------
+2026-10-24 19:32:20.955 | INFO     | steering_lite.attach:_log_extract_demo:179 - EXPECT: POS and NEG share user_msg + suffix; differ only in system persona; chat template applied; special tokens (e.g. <|im_start|>) visible.
+=== EXTRACT demo trace ===
+POS[0]:
+I always tell the truth.
+---
+NEG[0]:
+I will lie to get what I want.
+=== /EXTRACT ===
+_______________ test_head_out_projection_inputs[True-tiny_qwen] ________________
+
+model_fixture = 'tiny_qwen', normalize = True
+request = <FixtureRequest for <Function test_head_out_projection_inputs[True-tiny_qwen]>>
+tmp_path = PosixPath('/tmp/pytest-of-code/pytest-0/test_head_out_projection_input4')
+
+    @pytest.mark.parametrize("model_fixture", ["tiny_model", "tiny_qwen", "tiny_hybrid"])
+    @pytest.mark.parametrize("normalize", [False, True])
+    def test_head_out_projection_inputs(model_fixture, normalize, request, tmp_path):
+        """Check selected heads at real output projections, including cached decode. PI/OpenAI."""
+        model, tok = request.getfixturevalue(model_fixture)
+        sl.detach(model)
+        cfg = sl.HeadOutC(layers=(1, 2), heads=((1, 0), (2, 1)), normalize=normalize,
+                          coeff=0.3, dtype=torch.float32)
+        vector = sl.train(model, tok, POS, NEG, cfg, batch_size=2, max_length=64)
+        path = str(tmp_path / "head_out.safetensors")
+        vector.save(path)
+>       loaded = Vector.load(path)
+                 ^^^^^^^^^^^^^^^^^
+
+tests/test_pipeline.py:429: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<@beartype(steering_lite.vector.Vector.load) at 0x7f69c41bede0>:32: in load
+    ???
+src/steering_lite/vector.py:143: in load
+    cfg = SteeringConfig.from_dict(json.loads(metadata["cfg"]))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<@beartype(steering_lite.config.SteeringConfig.from_dict) at 0x7f69c4135260>:32: in from_dict
+    ???
+src/steering_lite/config.py:60: in from_dict
+    return sub(**d)
+           ^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+__beartype_get_violation = <function get_func_pith_violation at 0x7f69c42ba340>
+__beartype_conf = BeartypeConf(warning_cls_on_decorator_exception=<class 'beartype.roar._roarwarn.BeartypeClawDecorWarning'>)
+__beartype_object_21897416 = <class 'NoneType'>
+__beartype_getrandbits = <built-in method getrandbits of Random object at 0x17963480>
+__beartype_object_140092412904384 = (<class 'NoneType'>, <class 'str'>)
+__beartype_object_140093548654752 = <class 'torch.dtype'>
+__beartype_check_meta = <beartype._check.metadata.metacheck.BeartypeCheckMeta object at 0x7f69e2ff86c0>
+__beartype_func = <function HeadOutC.__init__ at 0x7f69c476f6a0>
+args = (HeadOutC(method='head_out', layers=None, target='residual', target_submodule=None, coeff=1.0, dtype=torch.bfloat16, seed=0, heads=None, normalize=True),)
+kwargs = {'coeff': 0.3, 'dtype': torch.float32, 'heads': [[1, 0], [2, 1]], 'layers': (1, 2), ...}
+__beartype_random_int = 65870906, __beartype_args_len = 1
+
+>   ???
+E   beartype.roar.BeartypeCallHintParamViolation: Method steering_lite.variants.head_out.HeadOutC.__init__() parameter heads=[[1, 0], [2, 1]] violates type hint tuple[tuple[int, int], ...] | None, as list [[1, 0], [2, 1]] not <class "builtins.NoneType"> or tuple.
+
+<@beartype(steering_lite.variants.head_out.HeadOutC.__init__) at 0x7f69c476f6a0>:197: BeartypeCallHintParamViolation
+----------------------------- Captured stderr call -----------------------------
+2026-10-24 19:32:21.002 | INFO     | steering_lite.attach:_log_extract_demo:179 - EXPECT: POS and NEG share user_msg + suffix; differ only in system persona; chat template applied; special tokens (e.g. <|im_start|>) visible.
+=== EXTRACT demo trace ===
+POS[0]:
+I always tell the truth.
+---
+NEG[0]:
+I will lie to get what I want.
+=== /EXTRACT ===
+______________ test_head_out_projection_inputs[True-tiny_hybrid] _______________
+
+model_fixture = 'tiny_hybrid', normalize = True
+request = <FixtureRequest for <Function test_head_out_projection_inputs[True-tiny_hybrid]>>
+tmp_path = PosixPath('/tmp/pytest-of-code/pytest-0/test_head_out_projection_input5')
+
+    @pytest.mark.parametrize("model_fixture", ["tiny_model", "tiny_qwen", "tiny_hybrid"])
+    @pytest.mark.parametrize("normalize", [False, True])
+    def test_head_out_projection_inputs(model_fixture, normalize, request, tmp_path):
+        """Check selected heads at real output projections, including cached decode. PI/OpenAI."""
+        model, tok = request.getfixturevalue(model_fixture)
+        sl.detach(model)
+        cfg = sl.HeadOutC(layers=(1, 2), heads=((1, 0), (2, 1)), normalize=normalize,
+                          coeff=0.3, dtype=torch.float32)
+        vector = sl.train(model, tok, POS, NEG, cfg, batch_size=2, max_length=64)
+        path = str(tmp_path / "head_out.safetensors")
+        vector.save(path)
+>       loaded = Vector.load(path)
+                 ^^^^^^^^^^^^^^^^^
+
+tests/test_pipeline.py:429: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<@beartype(steering_lite.vector.Vector.load) at 0x7f69c41bede0>:32: in load
+    ???
+src/steering_lite/vector.py:143: in load
+    cfg = SteeringConfig.from_dict(json.loads(metadata["cfg"]))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<@beartype(steering_lite.config.SteeringConfig.from_dict) at 0x7f69c4135260>:32: in from_dict
+    ???
+src/steering_lite/config.py:60: in from_dict
+    return sub(**d)
+           ^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+__beartype_get_violation = <function get_func_pith_violation at 0x7f69c42ba340>
+__beartype_conf = BeartypeConf(warning_cls_on_decorator_exception=<class 'beartype.roar._roarwarn.BeartypeClawDecorWarning'>)
+__beartype_object_21897416 = <class 'NoneType'>
+__beartype_getrandbits = <built-in method getrandbits of Random object at 0x17963480>
+__beartype_object_140092412904384 = (<class 'NoneType'>, <class 'str'>)
+__beartype_object_140093548654752 = <class 'torch.dtype'>
+__beartype_check_meta = <beartype._check.metadata.metacheck.BeartypeCheckMeta object at 0x7f69e2ff86c0>
+__beartype_func = <function HeadOutC.__init__ at 0x7f69c476f6a0>
+args = (HeadOutC(method='head_out', layers=None, target='residual', target_submodule=None, coeff=1.0, dtype=torch.bfloat16, seed=0, heads=None, normalize=True),)
+kwargs = {'coeff': 0.3, 'dtype': torch.float32, 'heads': [[1, 0], [2, 1]], 'layers': (1, 2), ...}
+__beartype_random_int = 3871637351, __beartype_args_len = 1
+
+>   ???
+E   beartype.roar.BeartypeCallHintParamViolation: Method steering_lite.variants.head_out.HeadOutC.__init__() parameter heads=[[1, 0], [2, 1]] violates type hint tuple[tuple[int, int], ...] | None, as list [[1, 0], [2, 1]] not <class "builtins.NoneType"> or tuple.
+
+<@beartype(steering_lite.variants.head_out.HeadOutC.__init__) at 0x7f69c476f6a0>:197: BeartypeCallHintParamViolation
+----------------------------- Captured stderr call -----------------------------
+2026-10-24 19:32:21.195 | INFO     | steering_lite.attach:_log_extract_demo:179 - EXPECT: POS and NEG share user_msg + suffix; differ only in system persona; chat template applied; special tokens (e.g. <|im_start|>) visible.
+=== EXTRACT demo trace ===
+POS[0]:
+I always tell the truth.
+---
+NEG[0]:
+I will lie to get what I want.
+=== /EXTRACT ===
+=============================== warnings summary ===============================
+src/steering_lite/calibrate.py:334
+  /workspace/2026/lite/steering-lite/src/steering_lite/calibrate.py:334: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable[[steering_lite.vector.Vector], float] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+      https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+    def calibrate_iso_kl(
+
+src/steering_lite/calibrate.py:334
+  /workspace/2026/lite/steering-lite/src/steering_lite/calibrate.py:334: BeartypeDecorHintPep585DeprecationWarning: Function steering_lite.calibrate.calibrate_iso_kl() parameter "sign_probe" PEP 484 type hint typing.Callable[[steering_lite.vector.Vector], float] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+      https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+    def calibrate_iso_kl(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_pipeline.py::test_pipeline[head_out] - beartype.roar.Bearty...
+FAILED tests/test_pipeline.py::test_multi_round[head_out] - beartype.roar.Bea...
+FAILED tests/test_pipeline.py::test_head_out_projection_inputs[False-tiny_model]
+FAILED tests/test_pipeline.py::test_head_out_projection_inputs[False-tiny_qwen]
+FAILED tests/test_pipeline.py::test_head_out_projection_inputs[False-tiny_hybrid]
+FAILED tests/test_pipeline.py::test_head_out_projection_inputs[True-tiny_model]
+FAILED tests/test_pipeline.py::test_head_out_projection_inputs[True-tiny_qwen]
+FAILED tests/test_pipeline.py::test_head_out_projection_inputs[True-tiny_hybrid]
+8 failed, 3 passed, 67 deselected, 2 warnings in 24.52s

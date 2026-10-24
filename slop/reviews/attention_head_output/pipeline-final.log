@@ -1,0 +1,4 @@
+uv run --extra test --extra hf-test pytest -q tests/test_pipeline.py
+........................................................................ [ 90%]
+........                                                                 [100%]
+80 passed in 23.68s

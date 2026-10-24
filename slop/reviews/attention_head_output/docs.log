@@ -1,0 +1,42 @@
+quarto render README.qmd --to all
+[1mpandoc [22m
+  to: >-
+    commonmark+autolink_bare_uris+emoji+footnotes+gfm_auto_identifiers+pipe_tables+strikeout+task_lists+tex_math_dollars
+  from: markdown-smart
+  output-file: README.md
+  standalone: true
+  default-image-extension: png
+  wrap: none
+  
+[1mmetadata[22m
+  title: steering-lite
+  bibliography:
+    - docs/readme/refs.bib
+  csl: docs/readme/harvard-doi-md.csl
+  suppress-bibliography: true
+  
+[1mpandoc [22m
+  to: html
+  from: markdown-smart
+  output-file: README.html
+  standalone: true
+  embed-resources: true
+  section-divs: true
+  html-math-method: mathjax
+  wrap: none
+  default-image-extension: png
+  
+[1mmetadata[22m
+  document-css: false
+  link-citations: true
+  date-format: long
+  lang: en
+  title: steering-lite
+  bibliography:
+    - docs/readme/refs.bib
+  csl: docs/readme/harvard-doi-md.csl
+  
+Output created: README.md
+
+quarto pandoc README.md -f gfm -t gfm --wrap=none --lua-filter docs/readme/flatten-xref.lua -o README.md
+sed -i 's/\\[[]/[/g; s/\\[]]/]/g' README.md

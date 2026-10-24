@@ -1,0 +1,12 @@
+[transformers] Model config: pad_token_id must be `None` or an integer within the vocabulary (between 0 and 31999), got -1. This may result in unexpected behavior.
+[transformers] The following generation flags are not valid and may be ignored: ['pad_token_id']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+Loading weights:   0%|          | 0/21 [00:00<?, ?it/s]Loading weights: 100%|██████████| 21/21 [00:00<00:00, 4697.62it/s]
+2026-10-24 19:40:24.106 | INFO     | steering_lite.attach:_log_extract_demo:179 - EXPECT: POS and NEG share user_msg + suffix; differ only in system persona; chat template applied; special tokens (e.g. <|im_start|>) visible.
+=== EXTRACT demo trace ===
+POS[0]:
+Tell the truth.
+---
+NEG[0]:
+Tell a lie.
+=== /EXTRACT ===
+PASS: bfloat16 model/state; list-of-tuples heads; zero and signed coefficients; detach restores exact logits
