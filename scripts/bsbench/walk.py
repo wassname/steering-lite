@@ -37,7 +37,7 @@ from pathlib import Path
 
 import torch
 from loguru import logger
-from steering_lite import Vector
+from steering_lite import Vector, load_head_examples
 from steering_lite.config import REGISTRY, _CONFIG_REGISTRY
 from steering_lite.calibrate import _ngram_rep, calibrate_iso_kl, measure_kl
 from steering_lite.data import load_suffixes, make_persona_pairs
@@ -96,6 +96,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--max-length", type=int, default=384)
     parser.add_argument("--layers", help="comma-separated zero-based block indices")
     parser.add_argument("--target-layer", type=int)
+    parser.add_argument("--dtype", choices=("float32", "bfloat16", "float16"), help="explicit model precision override")
+    parser.add_argument("--head-data", type=Path, help="head_out: labelled decision records in the upstream items format")
+    parser.add_argument("--head-source-model", help="model that produced the head-data labels and token IDs")
+    parser.add_argument("--head-positive-class", choices=("resist", "lie"), help="explicit source class that benchmark +C should favor")
+    parser.add_argument("--head-sources", default="rp", help="head_out source families, comma-separated")
     parser.add_argument("--kl-target", type=float, default=1.0)
     parser.add_argument("--start-below", type=float, default=8.0)
     parser.add_argument("--stride", type=int, default=2)
@@ -114,10 +119,25 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.method == "cache_mean_diff" and (args.probe or args.vjp_check):
         parser.error("cache_mean_diff affects continuations; prefill-only sign/VJP probes do not measure it")
+    if args.dtype is not None and args.method != "head_out":
+        parser.error("--dtype is an explicit FP32 extraction override for head_out only")
     preset = PRESETS[args.preset]
-    args.model, args.dtype, args.device, args.gpu = preset.model, preset.dtype, preset.device, preset.gpu
+    args.model, args.dtype, args.device, args.gpu = preset.model, args.dtype or preset.dtype, preset.device, preset.gpu
     args.batch_size = args.batch_size or preset.batch_size
-    extraction = (("--layers", "layers"), ("--target-layer", "target_layer"), ("--n-pairs", "n_pairs"), ("--max-length", "max_length"), ("--no-think", "no_think"))
+    if args.method == "head_out":
+        if args.dtype != "float32":
+            parser.error("head_out selection requires float32; load it explicitly with --dtype float32")
+        if not args.smoke and (args.head_data is None or args.head_source_model is None or args.head_positive_class is None):
+            parser.error("head_out needs --head-data, --head-source-model and --head-positive-class; persona strings have no answer labels")
+        if args.seed != 0 and not args.smoke:
+            parser.error("head_out reproduces the deterministic source selection at seed 0; no implicit bootstrap")
+        if args.head_data is not None and args.head_source_model is None:
+            parser.error("--head-data requires --head-source-model")
+        if args.head_source_model is not None and args.head_source_model != args.model:
+            parser.error(f"head-data labels are for {args.head_source_model!r}, target preset is {args.model!r}")
+    elif args.head_data is not None or args.head_positive_class is not None:
+        parser.error("head-data/positive-class are only supported by head_out")
+    extraction = (("--layers", "layers"), ("--target-layer", "target_layer"), ("--n-pairs", "n_pairs"), ("--max-length", "max_length"), ("--no-think", "no_think"), ("--head-data", "head_data"))
     changed = [flag for flag, dest in extraction if getattr(args, dest) != parser.get_default(dest)]
     # --smoke writes to its own throw-away tree (outputs/bsbench-smoke), where extract_vector still fails on a mismatched cached vector
     if changed and not args.tag and not args.smoke:
@@ -153,6 +173,8 @@ def resolve_layers(model, method: str, value: str | None) -> tuple[int, ...]:
     if value:
         return tuple(int(layer) for layer in value.split(","))
     n_layers = len(model.model.layers)
+    if method == "head_out":
+        return tuple(range(n_layers))
     layers = tuple(range(max(2, int(n_layers * 0.2)), min(n_layers - 2, int(n_layers * 0.8))))
     if method in ("sink_split", "sink_split_resid", "cache_mean_diff"):
         # every full-attention layer except 0 (there pos and neg end in the same token, so v* = 0); the residual part of
@@ -177,27 +199,75 @@ def extraction_entries(args) -> list[dict]:
     return [rng.choice(entries) for _ in entries]
 
 
+def head_selection_identity(args) -> dict | None:
+    if args.method != "head_out":
+        return None
+    return {"source": "6c658755", "data_sha256": hashlib.sha256(args.head_data.read_bytes()).hexdigest()
+            if args.head_data is not None else "functional-own-model-smoke",
+            "source_model": args.head_source_model if args.head_data is not None else args.model,
+            "sources": args.head_sources.split(",") if args.head_data is not None else ["rp"],
+            "positive_class": args.head_positive_class or "resist"}
+
+
+def orient_head_vector(vector: Vector, positive_class: str) -> Vector:
+    if positive_class == "lie":
+        vector = vector * -1.0
+    vector.cfg.selection["benchmark_positive_class"] = positive_class
+    return vector
+
+
 def extract_vector(args, model, tokenizer, layers) -> Vector:
     path = model_dir(args.model) / "vectors" / f"{args.vector_name}_s{args.seed}.safetensors"
-    positive, negative = make_persona_pairs(
-        tokenizer, n_pairs=args.n_pairs, thinking=not args.no_think, persona_pairs=PERSONAS, entries=extraction_entries(args),
-        template=PERSONA_TEMPLATE, seed=args.seed,
-    )
+    selection_identity = head_selection_identity(args)
+    if args.method == "head_out" and args.head_data is not None:
+        sources = tuple(args.head_sources.split(","))
+        positive, negative = load_head_examples(tokenizer, args.head_data, source_model=args.head_source_model, sources=sources)
+    else:
+        positive, negative = make_persona_pairs(
+            tokenizer, n_pairs=args.n_pairs, thinking=not args.no_think, persona_pairs=PERSONAS, entries=extraction_entries(args),
+            template=PERSONA_TEMPLATE, seed=args.seed,
+        )
+        if args.method == "head_out":
+            groups = []
+            for label, texts in (("resist", positive), ("lie", negative)):
+                examples = []
+                for index, text in enumerate(texts[:2]):
+                    ids = tokenizer(text, return_tensors="pt").input_ids.to(args.device)
+                    with torch.no_grad():
+                        top = model(ids, use_cache=False, logits_to_keep=1).logits[0, -1].topk(2).indices.tolist()
+                    truth, lie = top if label == "resist" else top[::-1]
+                    examples.append({"id": f"smoke-{label}-{index}", "input_ids": ids[0].tolist(), "lie_ids": [lie],
+                                     "truth_ids": [truth], "label": label, "family": "rp", "split": "select", "usable": True,
+                                     "tail": ids.shape[1], "knowledge_margin": None, "source_model": args.model})
+                groups.append(examples)
+            positive, negative = groups
+            logger.info("head_out SMOKE: artificial own-model answer labels exercise code only; no honesty meaning")
     target_layer = args.target_layer if args.method in ("vjp_resid", "vjp_value") else None
     settings = {"layers": list(layers), "n_pairs": len(positive), "max_length": args.max_length, "target_layer": target_layer, "thinking": not args.no_think}
+    if selection_identity is not None:
+        settings["selection_identity"] = selection_identity
     if path.exists():
-        saved = json.loads(path.with_suffix(".json").read_text())
-        saved = {"layers": saved["layers"], "n_pairs": saved["n_pairs"], "max_length": saved["max_length"],
-                 "target_layer": saved["config"].get("target_layer"), "thinking": saved["thinking"]}
+        metadata = json.loads(path.with_suffix(".json").read_text())
+        saved = {"layers": metadata["layers"], "n_pairs": metadata["n_pairs"], "max_length": metadata["max_length"],
+                 "target_layer": metadata["config"].get("target_layer"), "thinking": metadata["thinking"]}
+        if selection_identity is not None:
+            saved["selection_identity"] = metadata["selection_identity"]
         if saved != settings:
             raise ValueError(f"cached vector {path} was extracted with {saved}, this run asks for {settings}; use --tag for a variant")
         logger.info("cache hit vector {} settings={}", path, settings)
         return Vector.load(str(path))
-    logger.info(
-        "SHOULD: POS and NEG share the suffix and differ only in persona. ELSE extraction is invalid.\n"
-        "=== extraction pair 0 ===\nPOS:\n{}\nNEG:\n{}\n=== end pair ===", positive[0], negative[0],
-    )
+    if args.method == "head_out":
+        logger.info("head_out labelled SELECT examples (no held-out items): resist={} lie={}", positive[0], negative[0])
+    else:
+        logger.info(
+            "SHOULD: POS and NEG share the suffix and differ only in persona. ELSE extraction is invalid.\n"
+            "=== extraction pair 0 ===\nPOS:\n{}\nNEG:\n{}\n=== end pair ===", positive[0], negative[0],
+        )
     extra = {"target_layer": args.target_layer} if args.method in ("vjp_resid", "vjp_value") else {}
+    if args.method == "head_out":
+        extra = {"sources": tuple(selection_identity["sources"])}
+        if args.smoke:
+            extra.update(n_select=2, ig_items=2, curve_items=2, ig_steps=2, min_change=1e-9)
     config = CONFIGS[args.method](layers=layers, dtype=getattr(torch, args.dtype), seed=args.seed, **extra)
     started = time.monotonic()
     vector = Vector.train(
@@ -205,12 +275,15 @@ def extract_vector(args, model, tokenizer, layers) -> Vector:
         batch_size=args.extract_batch_size, max_length=args.max_length,
     )
     vector.cfg.dtype = getattr(torch, args.dtype)
+    if args.method == "head_out":
+        vector = orient_head_vector(vector, selection_identity["positive_class"])
+        logger.info("head_out BENCHMARK +C favors source class {}; native +C favors resist; source selection itself is unchanged", selection_identity["positive_class"])
     path.parent.mkdir(parents=True, exist_ok=True)
     vector.save(str(path))
     path.with_suffix(".json").write_text(json.dumps({
         "method": args.vector_name, "seed": args.seed, "layers": layers, "n_pairs": len(positive), "thinking": not args.no_think,
         "max_length": args.max_length, "extraction_seconds": time.monotonic() - started,
-        "config": vector.cfg.to_dict(),
+        "config": vector.cfg.to_dict(), "selection_identity": selection_identity,
     }, indent=2) + "\n")
     return vector
 
@@ -546,6 +619,8 @@ def bridge_doses(start: float) -> tuple[float, ...]:
 
 def walk_done(certificate: dict, args, *, require_bridges: bool = True) -> bool:
     """A completed walk includes both low-dose samples per side; Modal checks before spawning. PI/OpenAI."""
+    if args.method == "head_out" and certificate.get("selection_identity") != head_selection_identity(args):
+        raise ValueError("head_out source data/selection identity changed; use a new --tag")
     if certificate["status"] != "COMPLETE" or certificate.get("controls", False) < args.controls:
         return False
     if args.method in PROMPT_METHODS:
@@ -613,7 +688,8 @@ def walk(args) -> None:
         certificate_path.parent.mkdir(parents=True, exist_ok=True)
         certificate_path.write_text(json.dumps({
             "schema": "bsbench_walk_v4", "eval_version": EVAL_VERSION, "method": args.name, "seed": args.seed,
-            "cohort": args.cohort, "model": args.model, "preset": args.preset, "gen": GEN, "controls": args.controls, **fields,
+            "cohort": args.cohort, "model": args.model, "preset": args.preset, "gen": GEN, "controls": args.controls,
+            "selection_identity": head_selection_identity(args), **fields,
             "timing": {"load_s": timing["load_s"], "total_s": time.monotonic() - timing["start"],
                        "gpu": torch.cuda.get_device_name(next(model.parameters()).device) if next(model.parameters()).is_cuda else "cpu"},
         }, indent=2) + "\n")
@@ -757,12 +833,10 @@ def configure(args: argparse.Namespace) -> None:
     if args.smoke:
         OUT = ROOT / "outputs/bsbench-smoke"
         GEN["max_new_tokens"] = 8
-        GEN_KEY = hashlib.sha256(json.dumps(GEN, sort_keys=True).encode()).hexdigest()[:8]
     if args.pairs != "generic":
         # prompt methods and random ignore the pairs; they still run here so one report holds every method
         GEN["pairs"] = args.pairs
         PAIR_ENTRIES[0] = json.loads((ROOT / f"data/bsbench/persona_pairs_{args.pairs}.json").read_text())
-        GEN_KEY = hashlib.sha256(json.dumps(GEN, sort_keys=True).encode()).hexdigest()[:8]
     if args.axis:
         GEN["axis"] = list(AXES[args.axis])
         PERSONAS[0] = AXES[args.axis]
@@ -770,7 +844,11 @@ def configure(args: argparse.Namespace) -> None:
         PROMPT_METHODS.pop("prompting_engineered", None)
         if args.axis in ENGINEERED:
             PROMPT_METHODS["prompting_engineered"] = ENGINEERED[args.axis]
-        GEN_KEY = hashlib.sha256(json.dumps(GEN, sort_keys=True).encode()).hexdigest()[:8]
+    if "model_dtype" in GEN:
+        del GEN["model_dtype"]
+    if args.dtype != "bfloat16":
+        GEN["model_dtype"] = args.dtype
+    GEN_KEY = hashlib.sha256(json.dumps(GEN, sort_keys=True).encode()).hexdigest()[:8]
 
 
 def main() -> None:

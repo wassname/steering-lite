@@ -51,7 +51,7 @@ class Vector:
         self.stacked = stacked
 
     @classmethod
-    def train(cls, model: nn.Module, tok, pos_prompts: list[str], neg_prompts: list[str],
+    def train(cls, model: nn.Module, tok, pos_prompts: list[str] | list[dict], neg_prompts: list[str] | list[dict],
               cfg: SteeringConfig, **kw) -> "Vector":
         from .attach import train as _train
         return _train(model, tok, pos_prompts, neg_prompts, cfg, **kw)

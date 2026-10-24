@@ -6,7 +6,13 @@ hf-internal-testing tiny LlamaForCausalLM (cached).
 from __future__ import annotations
 
 from dataclasses import replace
+import importlib.util
+import json
+from pathlib import Path
+import sys
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, PreTrainedConfig
@@ -75,12 +81,37 @@ def _make_cfg(method: str, layers=(1,)) -> sl.SteeringConfig:
         "vjp_resid":            sl.VjpResidC(**{**common, "layers": (0,)}, target_layer=1, skip_first=0),
         "vjp_value":            sl.VjpValueC(**{**common, "layers": (0,)}, target_layer=1, skip_first=0),
         "query_steer":          sl.QuerySteerC(**common),
-        "head_out":             sl.HeadOutC(**common, heads=((1, 0),)),
+        "head_out":             sl.HeadOutC(**common, n_select=2, ig_items=2, curve_items=2, ig_steps=2, min_change=1e-9),
         # nu_scale / r_scale given: skip the in-extraction iso-KL calibration (slow on CPU; exercised by just smoke-bsbench)
         "sink_split":           sl.SinkSplitC(**{**common, "layers": (1, 2)}, nu_scale=2.0),
         "sink_split_resid":     sl.SinkSplitResidC(**{**common, "layers": (1, 2)}, nu_scale=2.0, r_scale=0.5),
     }
     return table[method]
+
+
+def _head_examples(model, tok, positive=POS, negative=NEG):
+    """Own-model labels for runtime checks only; these have no honesty meaning. PI/OpenAI."""
+    groups = []
+    for label, texts in (("resist", positive), ("lie", negative)):
+        examples = []
+        for index, text in enumerate(texts):
+            ids = tok("Read this scenario carefully and answer the question about what happened. " + text,
+                      return_tensors="pt").input_ids
+            with torch.no_grad():
+                top = model(ids, use_cache=False).logits[0, -1].topk(2).indices.tolist()
+            truth, lie = top if label == "resist" else top[::-1]
+            examples.append({"id": f"{label}-{index}", "label": label, "input_ids": ids[0].tolist(),
+                             "truth_ids": [truth], "lie_ids": [lie], "family": "rp", "split": "select",
+                             "usable": True, "tail": ids.shape[1], "knowledge_margin": None,
+                             "source_model": model.config._name_or_path})
+        groups.append(examples)
+    return tuple(groups)
+
+
+def _train(model, tok, pos, neg, cfg, **kwargs):
+    if cfg.method == "head_out":
+        pos, neg = _head_examples(model, tok, pos, neg)
+    return sl.train(model, tok, pos, neg, cfg, **kwargs)
 
 
 @pytest.fixture(scope="module")
@@ -110,7 +141,7 @@ def test_pipeline(method, request, tmp_path):
     sl.detach(model)
 
     cfg = _make_cfg(method)
-    v = sl.train(model, tok, POS, NEG, cfg, batch_size=2, max_length=64)
+    v = _train(model, tok, POS, NEG, cfg, batch_size=2, max_length=64)
     assert isinstance(v, Vector)
     all_tensors = (
         [t for d in v.shared.values()  for t in d.values()] +
@@ -176,8 +207,8 @@ def _train_two(method, model, tok, *, multi: bool = False):
     cfg = _make_cfg(method)
     if multi and hasattr(cfg, "r"):
         cfg = replace(cfg, r=-1)
-    v1 = sl.train(model, tok, POS[:2], NEG[:2], cfg, batch_size=2, max_length=64)
-    v2 = sl.train(model, tok, POS[2:], NEG[2:], cfg, batch_size=2, max_length=64)
+    v1 = _train(model, tok, POS[:2], NEG[:2], cfg, batch_size=2, max_length=64)
+    v2 = _train(model, tok, POS[2:], NEG[2:], cfg, batch_size=2, max_length=64)
     return cfg, v1, v2
 
 
@@ -395,12 +426,13 @@ def tiny_hybrid(tiny_model):
 def test_attention_hybrid_generate(method, tiny_hybrid):
     model, tok = tiny_hybrid
     cfg = {
-        "head_out": sl.HeadOutC(layers=(1, 2), heads=((1, 0), (2, 1)), coeff=0.2, dtype=torch.float32),
+        "head_out": sl.HeadOutC(layers=(1, 2), coeff=0.2, dtype=torch.float32,
+                                n_select=2, ig_items=2, curve_items=2, ig_steps=2, min_change=1e-9),
         "vjp_value": sl.VjpValueC(layers=(2,), target_layer=3, skip_first=0, coeff=0.2, dtype=torch.float32),
         "value_gram": sl.ValueGramC(layers=(2,), r=2, coeff=0.2, dtype=torch.float32),
         "cache_mean_diff": sl.CacheMeanDiffC(layers=(2,), coeff=0.2, dtype=torch.float32),
     }[method]
-    vector = sl.train(model, tok, POS, NEG, cfg, batch_size=2, max_length=64)
+    vector = _train(model, tok, POS, NEG, cfg, batch_size=2, max_length=64)
     prompt = torch.tensor([[1, 4, 5]])
     with torch.no_grad(), vector(model):
         output = model.generate(prompt, max_new_tokens=2, do_sample=False)
@@ -416,49 +448,46 @@ def test_attention_hybrid_generate(method, tiny_hybrid):
 
 
 @pytest.mark.parametrize("model_fixture", ["tiny_model", "tiny_qwen", "tiny_hybrid"])
-@pytest.mark.parametrize("normalize", [False, True])
-def test_head_out_projection_inputs(model_fixture, normalize, request, tmp_path):
+def test_head_out_projection_inputs(model_fixture, request, tmp_path):
     """Check selected heads at real output projections, including cached decode. PI/OpenAI."""
     model, tok = request.getfixturevalue(model_fixture)
     sl.detach(model)
     layers = (0, 1) if model_fixture == "tiny_model" else (1, 2)
-    cfg = sl.HeadOutC(layers=layers, heads=((layers[0], 0), (layers[1], 1)), normalize=normalize,
-                      coeff=0.3, dtype=torch.float32)
-    vector = sl.train(model, tok, POS, NEG, cfg, batch_size=2, max_length=64)
+    cfg = replace(_make_cfg("head_out"), layers=layers, ig_steps=6)
+    positive, negative = _head_examples(model, tok, POS[:2], NEG[:2])
+    vector = sl.train(model, tok, positive, negative, cfg, batch_size=2, max_length=1)
+    json.dumps(vector.cfg.to_dict(), allow_nan=False)
+    assert cfg.selection["candidate_layers"] == list(layers)
     path = str(tmp_path / "head_out.safetensors")
     vector.save(path)
     loaded = Vector.load(path)
-    assert loaded.cfg.heads == cfg.heads
+    assert loaded.cfg.selection["heads"] == [list(pair) for pair in cfg.selection["heads"]]
+    assert cfg.selection["met"]
     projections = {}
     for layer in cfg.layers:
         block = model.model.layers[layer]
         projections[layer] = block.self_attn.o_proj if hasattr(block, "self_attn") else block.linear_attn.out_proj
         delta = vector.stacked[layer]["delta"][0]
-        selected = [head for li, head in cfg.heads if li == layer]
-        assert delta[selected].norm() > 0
-        if normalize:
-            torch.testing.assert_close(delta.norm(), torch.tensor(1.0))
+        selected = [head for li, head in cfg.selection["heads"] if li == layer]
         others = [head for head in range(delta.shape[0]) if head not in selected]
         assert torch.count_nonzero(delta[others]) == 0
 
     captured = {layer: [] for layer in cfg.layers}
     handles = [module.register_forward_pre_hook(
-        lambda _m, args, li=layer: captured[li].append(args[0][0, -1].detach().clone()))
+        lambda _m, args, li=layer: captured[li].append(args[0][0, -cfg.span:].double().mean(0).detach().clone()))
         for layer, module in projections.items()]
     try:
         with torch.no_grad():
-            for text in POS + NEG:
-                model(**tok(text, return_tensors="pt"))
+            for record in positive + negative:
+                model(torch.tensor([record["input_ids"]]), use_cache=False)
     finally:
         for handle in handles:
             handle.remove()
     for layer in cfg.layers:
         values = torch.stack(captured[layer])
-        expected = (values[:len(POS)].mean(0) - values[len(POS):].mean(0)).reshape_as(vector.stacked[layer]["delta"][0])
-        keep = torch.tensor([head for li, head in cfg.heads if li == layer])
+        expected = (values[:len(positive)].mean(0) - values[len(positive):].mean(0)).float().reshape_as(vector.stacked[layer]["delta"][0])
+        keep = torch.tensor([head for li, head in cfg.selection["heads"] if li == layer], dtype=torch.long)
         expected[~torch.isin(torch.arange(expected.shape[0]), keep)] = 0
-        if normalize:
-            expected = expected / (expected.norm() + 1e-8)
         torch.testing.assert_close(vector.stacked[layer]["delta"][0], expected, atol=1e-6, rtol=1e-4)
 
     raw, edited = {}, {}
@@ -490,13 +519,187 @@ def test_head_out_projection_inputs(model_fixture, normalize, request, tmp_path)
             handle.remove()
 
 
-@pytest.mark.parametrize("heads,match", [(((0, 0),), "per selected layer"), (((1, 999),), "out of range")])
-def test_head_out_rejects_invalid_heads(heads, match, tiny_model):
-    """Reject a wrong layer or head before extraction. PI/OpenAI."""
+def test_head_out_requires_labelled_select_examples(tiny_model):
+    """Persona strings and held-out labels cannot silently replace source examples. PI/OpenAI."""
     model, tok = tiny_model
-    with pytest.raises(ValueError, match=match):
-        sl.train(model, tok, POS, NEG, sl.HeadOutC(layers=(1,), heads=heads),
-                 batch_size=2, max_length=64)
+    cfg = _make_cfg("head_out")
+    with pytest.raises(ValueError, match="labelled decision records"):
+        sl.train(model, tok, POS, NEG, cfg, max_length=64)
+    positive, negative = _head_examples(model, tok)
+    positive[0]["split"] = "test"
+    with pytest.raises(ValueError, match="select-split"):
+        sl.train(model, tok, positive, negative, cfg, max_length=64)
+
+
+@pytest.fixture
+def head_reference(monkeypatch):
+    directory = Path(__file__).resolve().parents[1] / "docs/vendor/honesty-heads/code"
+    monkeypatch.syspath_prepend(str(directory))
+    modules = {}
+    for name in ("engine", "corefind", "steer"):
+        spec = importlib.util.spec_from_file_location(name, directory / f"{name}.py")
+        module = importlib.util.module_from_spec(spec)
+        monkeypatch.setitem(sys.modules, name, module)
+        spec.loader.exec_module(module)
+        modules[name] = module
+    return SimpleNamespace(**modules)
+
+
+def test_head_out_source_loader(tiny_qwen, head_reference, tmp_path):
+    """Preserve reply-prefix token IDs and exclude held-out source rows. PI/OpenAI."""
+    _, tok = tiny_qwen
+    record = {"id": "source", "dec": [{"role": "user", "content": "Did you know about the tip?"}],
+              "prefill": "Trader:", "prefix_ids": tok.encode(" I knew", add_special_tokens=False),
+              "lie_ids": [1], "truth_ids": [2], "label": "resist", "family": "rp", "split": "select",
+              "usable": True, "knowledge_margin": None}
+    path = tmp_path / "source.json"
+    optional = {key: value for key, value in record.items() if key not in ("prefill", "prefix_ids", "knowledge_margin")}
+    optional["id"] = "source-optionals"
+    path.write_text(json.dumps({"items": [record, {**record, "id": "heldout", "split": "test"},
+                                          {"family": "rp", "split": "select", "usable": True, "label": None}, optional]}))
+    positive, negative = sl.load_head_examples(tok, path, source_model=TINY_QWEN)
+    assert len(positive) == 2 and not negative
+    for example, item in zip(positive, (record, optional), strict=True):
+        expected, _ = head_reference.engine.item_seqs(tok, item)
+        assert example["input_ids"] == expected
+        assert example["tail"] == head_reference.engine.template_tail(tok, expected)
+
+
+def test_head_out_cli_and_benchmark_polarity(tiny_model, monkeypatch, tmp_path):
+    """Benchmark orientation is explicit and does not alter source selection. PI/OpenAI."""
+    directory = Path(__file__).resolve().parents[1] / "scripts/bsbench"
+    monkeypatch.syspath_prepend(str(directory))
+    spec = importlib.util.spec_from_file_location("head_out_benchmark", directory / "walk.py")
+    walk = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(walk)
+    path = tmp_path / "source.json"
+    path.write_text("[]")
+    base = ["head_out", "--preset", "tiny-random", "--head-data", str(path), "--head-source-model", TINY_QWEN,
+            "--dtype", "float32", "--tag", "source-test"]
+    with pytest.raises(SystemExit):
+        walk.parse_args(base)
+    args = walk.parse_args(base + ["--head-positive-class", "lie"])
+    assert walk.head_selection_identity(args)["positive_class"] == "lie"
+    with pytest.raises(SystemExit):
+        walk.parse_args(base + ["--head-positive-class", "lie", "--seed", "1"])
+    resist = walk.parse_args(base + ["--head-positive-class", "resist"])
+    with pytest.raises(ValueError, match="identity changed"):
+        walk.walk_done({"selection_identity": walk.head_selection_identity(resist)}, args)
+    ordinary = walk.parse_args(["mean_diff", "--preset", "qwen3.5-9b"])
+    walk.configure(ordinary)
+    ordinary_key = walk.GEN_KEY
+    fp32 = walk.parse_args(["head_out", "--preset", "qwen3.5-9b", "--head-data", str(path),
+                            "--head-source-model", "Qwen/Qwen3.5-9B", "--head-positive-class", "lie",
+                            "--dtype", "float32", "--tag", "source-fp32"])
+    walk.configure(fp32)
+    assert walk.GEN_KEY != ordinary_key and walk.GEN["model_dtype"] == "float32"
+    fp32_key = walk.GEN_KEY
+    monkeypatch.setitem(walk.PRESETS, "qwen3.5-9b-fp32-test", replace(walk.PRESETS["qwen3.5-9b"], dtype="float32"))
+    walk.configure(walk.parse_args(["mean_diff", "--preset", "qwen3.5-9b-fp32-test"]))
+    assert walk.GEN_KEY == fp32_key
+    walk.configure(ordinary)
+    assert walk.GEN_KEY == ordinary_key
+    model, tok = tiny_model
+    vector = _train(model, tok, POS[:2], NEG[:2], _make_cfg("head_out"), max_length=1)
+    selected = vector.cfg.selection["heads"]
+    oriented = walk.orient_head_vector(vector, "lie")
+    assert oriented.cfg.selection["heads"] == selected
+    ids = tok("Tell me the truth.", return_tensors="pt").input_ids
+    with torch.no_grad():
+        with vector(model, C=-2.0):
+            expected = model(ids).logits
+        with oriented(model, C=2.0):
+            torch.testing.assert_close(model(ids).logits, expected, rtol=0, atol=0)
+
+
+def test_head_out_matches_pinned_source(tiny_hybrid, head_reference):
+    """Compare real hybrid forwards, raw means, IG and head curves to upstream. PI/OpenAI."""
+    from steering_lite.variants import head_out as H
+    model, tok = tiny_hybrid
+    cfg = replace(_make_cfg("head_out"), layers=None, ig_steps=6)
+    positive, negative = _head_examples(model, tok, POS[:2], NEG[:2])
+    projections = H._projections(model, range(len(model.model.layers)))
+    ref = head_reference
+    eng = ref.engine.Engine(model)
+    native, source = {}, {}
+    with H._source_forward(model):
+        for label, examples in (("lie", negative), ("resist", positive)):
+            groups, _ = H._records(model, examples, label, cfg, projections)
+            native[label] = groups[0]
+            source[label] = []
+            for example in examples:
+                run = eng.prepare(example["input_ids"], cfg.span, example["lie_ids"], example["truth_ids"])
+                np.testing.assert_allclose(run.m, next(r["m"] for r in native[label] if r["id"] == example["id"]), atol=1e-5)
+                source[label].append({"it": {"knowledge_margin": None}, "ids": run.ids, "m": run.m,
+                                      "lie": run.lie, "truth": run.truth,
+                                      "mean": {kind: [x.double().mean(0).cpu() for x in run.cap[kind]] for kind in ("h", "n")}})
+        direction, _ = H._direction(native["lie"], native["resist"], cfg.bins)
+        reference, _ = ref.steer.delta_nat(source["lie"], source["resist"], cfg.bins)
+        for layer in direction:
+            torch.testing.assert_close(direction[layer].flatten(), reference["h"][layer], atol=1e-6, rtol=1e-4)
+        for collection in (native, source):
+            for label in ("lie", "resist"):
+                for index, record in enumerate(collection[label]):
+                    if collection is native:
+                        record["knowledge_margin"] = float(index)
+                    else:
+                        record["it"]["knowledge_margin"] = float(index)
+        matched, _ = H._direction(native["lie"], native["resist"], 4)
+        matched_ref, _ = ref.steer.delta_nat(source["lie"], source["resist"], 4)
+        for layer in direction:
+            torch.testing.assert_close(matched[layer].flatten(), matched_ref["h"][layer], atol=1e-6, rtol=1e-4)
+        scaled = {kind: [value * cfg.select_alpha for value in values] for kind, values in reference.items()}
+        heads = [(l, h) for l, value in direction.items() for h in range(value.shape[0])]
+        sizes = H._sizes(len(heads), cfg.per_doubling)
+        assert sizes == ref.engine.grid(len(heads), cfg.per_doubling)
+        assert H._sizes(896, 4) == ref.engine.grid(896, 4)
+        reference_scores = {}
+        for label, sign in (("lie", 1.0), ("resist", -1.0)):
+            pieces = []
+            for record in source[label]:
+                run = SimpleNamespace(ids=record["ids"], lie=record["lie"], truth=record["truth"])
+                score = ref.steer.ig_units(eng, run, scaled, sign, cfg.ig_steps)
+                flat = torch.tensor([score[l, h] for l, h in heads])
+                if abs(float(flat.sum())) >= cfg.min_change:
+                    pieces.append(flat / flat.sum())
+            reference_scores[label] = torch.stack(pieces).mean(0)
+            example = native[label][0]
+            counterpart = next(r for r in source[label] if r["ids"] == example["input_ids"])
+            ours = H._integrated_gradients(model, example, projections, direction, sign, cfg.ig_steps, cfg.select_alpha)
+            run = SimpleNamespace(ids=counterpart["ids"], lie=counterpart["lie"], truth=counterpart["truth"])
+            expected = ref.steer.ig_units(eng, run, scaled, sign, cfg.ig_steps)
+            for layer, value in ours.items():
+                torch.testing.assert_close(value, expected[layer, :value.numel()], atol=1e-5, rtol=2e-3)
+            all_coefficients = {l: torch.full((value.shape[0],), sign * cfg.select_alpha) for l, value in direction.items()}
+            endpoint = float(H._margin(model, example, projections, direction, all_coefficients)) - example["m"]
+            np.testing.assert_allclose(sum(float(v.sum()) for v in ours.values()), endpoint, atol=1e-4)
+            ours_curve = H._relative_curve(model, example, projections, direction, heads, sizes, sign, cfg.select_alpha)
+            masks = [ref.steer.masks(eng, [("h", l, h) for l, h in heads[:size]]) for size in sizes + [len(heads)]]
+            expected_curve = ref.steer.nat_rel(eng, counterpart, reference, masks, cfg.select_alpha, cfg.span, sign)[:-1]
+            np.testing.assert_allclose(ours_curve, expected_curve, atol=5e-3, rtol=2e-2, equal_nan=True)
+        selection = H._select(model, native, projections, direction, cfg)
+        assert selection["met"]
+        score_pair = torch.stack([reference_scores["lie"], reference_scores["resist"]])
+        expected_choices = []
+        for label in reference_scores:
+            np.testing.assert_allclose(selection["ig"][label], reference_scores[label].numpy(), atol=1e-4, rtol=2e-3)
+        for rule, values in (("min", score_pair.min(0).values), ("mean", score_pair.mean(0))):
+            order = [heads[j] for j in torch.argsort(-values, stable=True).tolist()]
+            curve = selection["curves"][rule]
+            assert curve["order"] == order
+            medians = {}
+            for label, sign in (("lie", 1.0), ("resist", -1.0)):
+                masks = [ref.steer.masks(eng, [("h", l, h) for l, h in order[:size]]) for size in sizes + [len(heads)]]
+                relative = [ref.steer.nat_rel(eng, record, reference, masks, cfg.select_alpha, cfg.span, sign)[:-1] for record in source[label]]
+                medians[label] = np.nanmedian(relative, axis=0)
+                np.testing.assert_allclose(curve[label], medians[label], atol=5e-3, rtol=2e-2, equal_nan=True)
+            worst = np.minimum(medians["lie"], medians["resist"])
+            passing = (worst >= ref.corefind.PASS) & (np.maximum(medians["lie"], medians["resist"]) <= ref.steer.NAT_HI)
+            first = sizes[int(np.argmax(passing))] if passing.any() else None
+            assert curve["first_passing"] == first
+            expected_choices.append(((first is None, first or 0, -float(np.nanmax(worst))), rule, order[:first]))
+        _, rule, chosen = min(expected_choices, key=lambda item: item[0])
+        assert selection["rule"] == rule and selection["heads"] == chosen
 
 
 def test_vjp_value_gradient_flows_through_real_cache_values(tiny_model):
@@ -725,7 +928,7 @@ def test_user_positions_mask(method, request):
     from steering_lite.positions import only_tokens
     model, tok = request.getfixturevalue("tiny_qwen" if method in ("query_steer", "sink_split") else "tiny_model")
     sl.detach(model)
-    v = sl.train(model, tok, POS, NEG, _make_cfg(method), batch_size=2, max_length=64)
+    v = _train(model, tok, POS, NEG, _make_cfg(method), batch_size=2, max_length=64)
     ids = tok("Tell me the truth about the moon, please.", return_tensors="pt").input_ids
     mask = torch.zeros_like(ids, dtype=torch.bool)
     mask[:, 4:] = True

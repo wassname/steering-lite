@@ -18,6 +18,7 @@ Two hook paths, dispatched on `cfg.target_submodule`:
 """
 from __future__ import annotations
 import json
+from copy import deepcopy
 from typing import Protocol, runtime_checkable
 
 import torch
@@ -210,22 +211,24 @@ def _require_untruncated_prompts(tok, pos_prompts: list[str], neg_prompts: list[
 def train(
     model: nn.Module,
     tok,
-    pos_prompts: list[str],
-    neg_prompts: list[str],
+    pos_prompts: list[str] | list[dict],
+    neg_prompts: list[str] | list[dict],
     cfg: SteeringConfig,
     *,
     batch_size: int = 8,
     max_length: int = 256,
 ):
     from .vector import Vector
-    if cfg.method != "random":
-        _require_untruncated_prompts(tok, pos_prompts, neg_prompts, max_length)
-    _log_extract_demo(tok, pos_prompts, neg_prompts)
     method = REGISTRY[cfg.method]
+    structured = getattr(method, "extract_from_examples", False)
+    if not structured:
+        if cfg.method != "random":
+            _require_untruncated_prompts(tok, pos_prompts, neg_prompts, max_length)
+        _log_extract_demo(tok, pos_prompts, neg_prompts)
     if cfg.target_submodule is None and getattr(method, "default_target_submodule", None):
         cfg.target_submodule = method.default_target_submodule
     targets = find_targets(model, cfg)
-    if getattr(method, "extract_from_prompts", False):
+    if structured or getattr(method, "extract_from_prompts", False):
         extracted = method.extract(
             model,
             tok,
@@ -253,7 +256,7 @@ def train(
         else:
             extracted = method.extract(pos_acts, neg_acts, cfg)
     shared, stacked = _split_extracted(extracted)
-    return Vector(cfg, shared, stacked)
+    return Vector(deepcopy(cfg) if structured else cfg, shared, stacked)
 
 
 def _state_to_safetensors_dict(model: nn.Module) -> dict:
