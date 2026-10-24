@@ -1,0 +1,4 @@
+Pinned upstream rp/select/usable candidates: {'lie': 22, 'resist': 24}
+Missing optional source fields: {'prefill': 0, 'prefix_ids': 0, 'knowledge_margin': 0}
+Unlabelled/other usable selection rows: 0
+No model loaded; these are dataset counts, not revalidated own-model outcomes.

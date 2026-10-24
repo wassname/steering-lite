@@ -1,0 +1,6 @@
+PASS: native Qwen3.5-9B tokenizer and reply-prefix IDs exactly match upstream on every source candidate
+resists= 24 lies= 22
+sequence token lengths: 95 158
+tail token counts: {12: 16, 11: 22, 15: 2, 16: 1, 14: 1, 13: 4}
+No model weights loaded; labels were not revalidated here.
+PASS: all lie/truth target IDs decode to the exact token strings recorded in the pinned source data
