@@ -15,6 +15,7 @@ def main():
     parser.add_argument("out", type=Path, help="directory of this private run")
     parser.add_argument("methods", nargs="+")
     parser.add_argument("--baseline", type=Path, required=True, help="local read-only model cache")
+    parser.add_argument("--allow-running", action="store_true", help="retrieve recorded doses from a timed-out dev run")
     args = parser.parse_args()
     assert args.out.resolve() != args.baseline.parent.resolve()
     cache = modal.Volume.from_name("steering-lite-bsbench-v3")
@@ -48,7 +49,8 @@ def main():
     for method in args.methods:
         assert method.startswith(("slow_proj-", "fast_proj-", "rand_proj-")), method
         cert = json.loads(fetch(f"walks/{method}_s0_dev.json").read_text())
-        assert cert["status"] == "COMPLETE" and cert["method"] == method, cert["status"]
+        allowed = {"COMPLETE", "RUNNING"} if args.allow_running else {"COMPLETE"}
+        assert cert["status"] in allowed and cert["method"] == method, cert["status"]
         assert cert["layers"] == list(range(6, 25)), cert["layers"]
         paths.extend((f"vectors/{method}_s0.json", f"vectors/{method}_s0.safetensors", f"calib/{method}_s0.json"))
         for rungs in cert["sides"].values():

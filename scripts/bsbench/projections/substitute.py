@@ -23,9 +23,15 @@ def dump(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
 
-def prepare(model_dir, out, methods, batch_size):
+def prepare(model_dir, out, methods, batch_size, allow_running=False):
     requests, manifest = {}, []
     certificates = {c["method"]: c for c in walk_certificates(model_dir, "dev") if c["seed"] == 0}
+    if allow_running:
+        for method in set(methods) - certificates.keys():
+            c = json.loads((model_dir / f"walks/{method}_s0_dev.json").read_text())
+            assert c["status"] == "RUNNING" and c["method"] == method
+            assert all(max(r["kl_rms"] for r in doses) >= max(TARGETS) for doses in c["sides"].values()), method
+            certificates[method] = c
     for method in methods:
         certificate = certificates[method]
         selected = {}
@@ -192,6 +198,7 @@ def main():
     parser.add_argument("--model-dir", type=Path)
     parser.add_argument("--methods", nargs="+")
     parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--allow-running", action="store_true", help="score saved doses from timed-out walks that covered the targets")
     parser.add_argument("--join", nargs="+", type=Path, help="merge separately blinded scores.json files")
     args = parser.parse_args()
     if args.join:
@@ -203,7 +210,7 @@ def main():
         write_report(args.out, rows, [r for part in parts for r in part["agreement_items"]])
     elif args.methods:
         assert len(list(load_cohort())[COHORTS["dev"]]) == 20
-        prepare(args.model_dir, args.out, args.methods, args.batch_size)
+        prepare(args.model_dir, args.out, args.methods, args.batch_size, args.allow_running)
     else:
         report(args.out)
 
