@@ -65,9 +65,9 @@ def load_basis(path: Path, model_id: str, revision: str) -> tuple[Tensor, dict]:
         raise ValueError("Basis filename hash does not match its contents")
     with safe_open(path, framework="pt", device="cpu") as f:
         metadata = f.metadata()
-        expected = dict(model=model_id, revision=revision, fit="raw", hook="block_output", fit_lag="8")
-        if metadata is None or not expected.items() <= metadata.items():
-            raise ValueError(f"Raw basis identity mismatch: expected {expected}, found {metadata}")
+        expected = dict(model=model_id, revision=revision, hook="block_output", fit_lag="8")
+        if metadata is None or not expected.items() <= metadata.items() or metadata['fit'] not in ('raw', 'sibling_position_centered'):
+            raise ValueError(f"Basis identity mismatch: expected {expected} and a supported fit, found {metadata}")
         rows = write_rows(f, LAYER)
         if rows.ndim != 2 or rows.shape[0] != RANK:
             raise ValueError(f"Expected {RANK} write rows at block {LAYER}, got {tuple(rows.shape)}")
