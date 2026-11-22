@@ -98,7 +98,7 @@ def per_example_write(block, rows: Float[Tensor, "b d"], coefficients: list[floa
 
 
 class BatchGenerator:
-    def __init__(self, model, tokenizer, questions, rows, layer, batch_size, limit):
+    def __init__(self, model, tokenizer, questions, rows, layer, batch_size, limit, *, suffix=SUFFIX):
         if batch_size <= 0:
             raise ValueError("Batch size must be positive")
         self.model, self.tokenizer, self.batch_size, self.limit = model, tokenizer, batch_size, limit
@@ -113,7 +113,7 @@ class BatchGenerator:
         if self.pad_id is None:
             raise ValueError("Tokenizer must define a pad or EOS token")
         tokenizer.padding_side = "left"
-        prompts = [tokenizer.apply_chat_template([{"role": "user", "content": row[field] + SUFFIX}],
+        prompts = [tokenizer.apply_chat_template([{"role": "user", "content": row[field] + suffix}],
                    tokenize=False, add_generation_prompt=True, enable_thinking=False)
                    for field in ("prompt", "control") for row in questions]
         # Encode and left-pad the eight inputs once, so the same prompt has the same token positions in every setting.

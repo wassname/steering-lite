@@ -1136,6 +1136,18 @@ def test_slow_mode_train_screen_cpu(monkeypatch, tmp_path):
             with screen.per_example_write(target, stacked, coeffs):
                 torch.testing.assert_close(target(residual), expected, rtol=0, atol=0)
             assert target(residual) is residual
+        from projections.train_curve import run_curve
+
+        # Exercise the short TRAIN curve on the same fixture without loading any dev rows. — PI/OpenAI
+        curve = tmp_path / 'curve'
+        signed = [s * i for i in range(1, 9) for s in (1, -1)]
+        calibration = dict(cohort='train', finished=True, rank=8, identity={},
+                           scenario_order=[q['scenario'] for q in questions],
+                           sides=[dict(signed_mode=m, break_dose=2., status='confirmed') for m in signed])
+        run_curve(loaded, tokenizer, questions, torch.eye(8), calibration, curve, fractions=(.125, .67), limit=8)
+        receipt = json.loads((curve / 'complete.json').read_text())
+        assert receipt['signed_settings'] == signed and receipt['fractions'] == [.125, .67]
+        assert len((curve / 'answers.jsonl').read_text().splitlines()) == 16 * 2 * 4
         return run_screen(*args, **kwargs, grid=(.25, 2., 4.), limit=8)
 
     monkeypatch.setattr(screen, "RANK", 2)

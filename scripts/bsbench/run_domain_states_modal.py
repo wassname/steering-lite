@@ -80,6 +80,63 @@ def screen_train(basis: str, out: str, rank: int = 64):
     screen.with_options(timeout=2500 if rank >= 32 else 1100).remote(basis, out, rank)
 
 
+@app.function(gpu="A100-40GB", cpu=2.0, memory=16384, timeout=1800, volumes={str(MOUNT): cache})
+def replay(specs: list[dict], out: str):
+    from projections.domain_states import load_model
+    from projections.heldout_replay import DEV_INDICES, fixed_replay
+    from slow_mode_screen import read_train
+    from steering_lite import Vector
+
+    data = Path('/repo/data/bsbench')
+    train, _ = read_train(data / 'slow_mode_train_v1.jsonl')
+    dev = [json.loads(s) for s in (data / 'bullshit_bench_v2.jsonl').read_text().splitlines()][::5]
+    methods = []
+    for spec in specs:
+        path = volume_path(spec['vector'])
+        assert path.is_file(), path
+        methods.append((spec['name'], Vector.load(str(path)), path, spec['breaks']))
+    model, tokenizer = load_model()
+    fixed_replay(model, tokenizer, methods, train, [dev[i] for i in DEV_INDICES], volume_path(out), cache.commit)
+    print(f'HELDOUT_REPLAY_COMPLETE {out}', flush=True)
+
+
+@app.local_entrypoint()
+def replay_heldout(manifest: str, out: str, timeout_seconds: int):
+    assert 60 <= timeout_seconds <= 3600
+    specs = json.loads(Path(manifest).read_text())
+    assert len({s['name'] for s in specs}) == len(specs) and specs
+    assert all(s['name'].replace('-', '').replace('_', '').isalnum() for s in specs)
+    for spec in specs:
+        assert cache.listdir(spec['vector']), spec['vector']
+        assert spec['breaks'] is None or set(spec['breaks']) == {'+C', '-C'}
+    replay.with_options(timeout=timeout_seconds).remote(specs, out)
+
+
+@app.function(gpu="A100-40GB", cpu=2.0, memory=16384, timeout=900, volumes={str(MOUNT): cache})
+def train_curve(basis: str, calibration: str, out: str, subset: bool):
+    from projections.domain_states import MODEL, REVISION, load_model
+    from projections.train_curve import run_curve
+    from slow_mode_screen import load_basis, read_train
+
+    questions, train_sha = read_train(Path('/repo/data/bsbench/slow_mode_train_v1.jsonl'))
+    rows, metadata = load_basis(volume_path(basis), MODEL, REVISION, 8)
+    receipt = json.loads(volume_path(calibration).read_text())
+    assert receipt['identity']['basis'] == metadata and receipt['identity']['train_sha256'] == train_sha
+    model, tokenizer = load_model()
+    try:
+        run_curve(model, tokenizer, questions, rows, receipt, volume_path(out), subset=subset)
+    finally:
+        cache.commit()
+    print(f'SHORT_TRAIN_COMPLETE {out}', flush=True)
+
+
+@app.local_entrypoint()
+def curve_train(basis: str, calibration: str, out: str, subset: bool = False):
+    for path in (basis, calibration):
+        assert cache.listdir(path), path
+    train_curve.remote(basis, calibration, out, subset)
+
+
 @app.local_entrypoint()
 def main(prompts: str, out: str, stage: str = "all"):
     assert stage in {"all", "persona", "natural"}, stage
