@@ -1,4 +1,4 @@
-"""Short TRAIN-only dose curves for selecting a signed persona-bank mode. — PI/OpenAI"""
+"""Short TRAIN-only dose curves for selecting signed slow modes. — PI/OpenAI"""
 import json
 from pathlib import Path
 from time import monotonic
@@ -12,10 +12,16 @@ from slow_mode_screen import BatchGenerator, LAYER
 FRACTIONS = tuple(sorted({2.0 ** (i / 3) for i in range(-15, 2)} | {0.67}))
 
 
-def run_curve(model, tokenizer, train, rows, calibration, out: Path, *, subset=False, fractions=FRACTIONS, limit=GEN['max_new_tokens']):
-    assert calibration['cohort'] == 'train' and calibration['finished'] and calibration['rank'] == len(rows) == 8
+def run_curve(model, tokenizer, train, rows, calibration, out: Path, *, subset=False, shortlist=None,
+              fractions=FRACTIONS, limit=GEN['max_new_tokens']):
+    assert calibration['cohort'] == 'train' and calibration['finished'] and calibration['rank'] == len(rows)
     assert calibration['scenario_order'] == [r['scenario'] for r in train]
-    signed = (1, -2, -3, -4, -5, -6, -8, 7, -7) if subset else tuple(s*i for i in range(1, 9) for s in (1, -1))
+    if shortlist is None:
+        assert len(rows) == 8
+        signed = (1, -2, -3, -4, -5, -6, -8, 7, -7) if subset else tuple(s*i for i in range(1, 9) for s in (1, -1))
+    else:
+        assert not subset and len(rows) == 64 and len(shortlist) == len(set(map(abs, shortlist))) == 8
+        signed = tuple(s * i for i in shortlist for s in (1, -1))
     breaks = {r['signed_mode']: r['break_dose'] for r in calibration['sides'] if r['status'] == 'confirmed'}
     assert set(signed) <= breaks.keys()
     gen = BatchGenerator(model, tokenizer, train, rows, LAYER, 128, limit, suffix=GEN['suffix'])

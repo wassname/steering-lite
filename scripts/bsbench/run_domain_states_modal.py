@@ -113,28 +113,33 @@ def replay_heldout(manifest: str, out: str, timeout_seconds: int):
 
 
 @app.function(gpu="A100-40GB", cpu=2.0, memory=16384, timeout=900, volumes={str(MOUNT): cache})
-def train_curve(basis: str, calibration: str, out: str, subset: bool):
+def train_curve(basis: str, calibration: str, out: str, subset: bool, shortlist: list[int] | None):
     from projections.domain_states import MODEL, REVISION, load_model
     from projections.train_curve import run_curve
     from slow_mode_screen import load_basis, read_train
 
     questions, train_sha = read_train(Path('/repo/data/bsbench/slow_mode_train_v1.jsonl'))
-    rows, metadata = load_basis(volume_path(basis), MODEL, REVISION, 8)
     receipt = json.loads(volume_path(calibration).read_text())
+    rows, metadata = load_basis(volume_path(basis), MODEL, REVISION, 8 if shortlist is None else 64)
     assert receipt['identity']['basis'] == metadata and receipt['identity']['train_sha256'] == train_sha
     model, tokenizer = load_model()
     try:
-        run_curve(model, tokenizer, questions, rows, receipt, volume_path(out), subset=subset)
+        run_curve(model, tokenizer, questions, rows, receipt, volume_path(out), subset=subset, shortlist=shortlist)
     finally:
         cache.commit()
     print(f'SHORT_TRAIN_COMPLETE {out}', flush=True)
 
 
 @app.local_entrypoint()
-def curve_train(basis: str, calibration: str, out: str, subset: bool = False):
+def curve_train(basis: str, calibration: str, out: str, subset: bool = False, candidates: str = ''):
     for path in (basis, calibration):
         assert cache.listdir(path), path
-    train_curve.remote(basis, calibration, out, subset)
+    shortlist = None
+    if candidates:
+        assert not subset
+        shortlist = json.loads(Path(candidates).read_text())['preferred_signs']
+        assert len(shortlist) == len(set(map(abs, shortlist))) == 8 and all(0 < abs(i) <= 64 for i in shortlist)
+    train_curve.remote(basis, calibration, out, subset, shortlist)
 
 
 @app.local_entrypoint()
