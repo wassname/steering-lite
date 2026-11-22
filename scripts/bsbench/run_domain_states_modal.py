@@ -27,8 +27,9 @@ app = modal.App("steering-lite-domain-states", image=image)
 def volume_path(relative: str) -> Path:
     path = Path(relative)
     assert not path.is_absolute(), f"Expected a Volume-relative path: {relative}"
-    resolved = (MOUNT / path).resolve()
-    assert resolved != MOUNT and resolved.is_relative_to(MOUNT), relative
+    root = MOUNT.resolve()
+    resolved = (root / path).resolve()
+    assert resolved != root and resolved.is_relative_to(root), relative
     return resolved
 
 
