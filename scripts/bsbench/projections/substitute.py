@@ -86,6 +86,27 @@ def summary(rows):
     return sorted(out, key=lambda r: -(r["score"] if r["score"] is not None else -math.inf))
 
 
+def paired_score_intervals(rows, replicates=1000):
+    by_item = {}
+    for row in rows:
+        by_item.setdefault(row["vignette"], []).append(row)
+    scenarios = sorted(by_item)
+    rng = random.Random(412)
+    differences = {}
+    for _ in range(replicates):
+        boot = summary([row for name in rng.choices(scenarios, k=len(scenarios)) for row in by_item[name]])
+        base = next((r["score"] for r in boot if r["method"] == "mean_diff"), None)
+        if base is not None:
+            for r in boot:
+                if r["method"] != "mean_diff":
+                    differences.setdefault(r["method"], []).append(r["score"] - base if r["score"] is not None else -math.inf)
+    intervals = {}
+    for method, delta in differences.items():
+        delta.sort()
+        intervals[method] = dict(low=delta[int(0.05 * len(delta))], high=delta[int(0.95 * len(delta)) - 1], n=len(delta))
+    return intervals
+
+
 def report(out):
     manifest = json.loads((out / "manifest.json").read_text())
     ids = manifest["ids"]
@@ -128,12 +149,17 @@ def report(out):
         idx = tuple(row[k] for k in ("method", "side", "C", "vignette"))
         row["rejection"] = controls[idx] if row["side"] == "-C" and row["method"] != "random" else 0
     scores = summary(rows)
-    dump(out / "scores.json", {"judge": TITLE, "scores": scores, "rows": rows, "agreement_items": agreement})
+    intervals = paired_score_intervals(rows)
+    dump(out / "scores.json", {"judge": TITLE, "scores": scores, "rows": rows, "paired_score_intervals": intervals,
+                              "agreement_items": agreement})
     fields = [("-C", "target"), ("-C", "other"), ("+C", "target"), ("+C", "other")]
     table = [[row["method"], row["score"], *(row["best"][s][k] if row["best"][s] is not None else None for s, k in fields)] for row in scores]
     lines = [f"# {TITLE}", "", "Not comparable to the README scores: a different judge and a three-dose subset per sign.", "",
              tabulate(table, headers=["method", "score↑", "−C pushback↑", "−C other↓", "+C accepts↑", "+C other↓"], tablefmt="github", floatfmt=".3f"),
-             "", "## Rank agreement with cached Jev", "", "Both A/B orders averaged; random seed 0 only.", ""]
+             "", "Score differences relative to mean_diff (90% paired question bootstrap; doses reselected; single seed):", ""]
+    for name, interval in intervals.items():
+        lines.append(f"- {name}: [{interval['low']:+.3f}, {interval['high']:+.3f}], {interval['n']}/1000 draws with both mean_diff doses admissible.")
+    lines += ["", "## Rank agreement with cached Jev", "", "Both A/B orders averaged; random seed 0 only.", ""]
     for name in ("mean_diff", "random", "pooled"):
         items = [r for r in agreement if name in (r[0], "pooled")]
         if items:

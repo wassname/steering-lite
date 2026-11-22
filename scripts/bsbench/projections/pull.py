@@ -1,0 +1,61 @@
+"""Fetch only projection dev artifacts from Modal into a private report directory."""
+import argparse
+import json
+from pathlib import Path
+
+import modal
+
+
+MODEL_DIR = "Qwen--Qwen3.5-9B-g2351502a"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=Path, help="directory of this private run")
+    parser.add_argument("methods", nargs="+")
+    parser.add_argument("--baseline", type=Path, required=True, help="local read-only model cache")
+    args = parser.parse_args()
+    assert args.out.resolve() != args.baseline.parent.resolve()
+    cache = modal.Volume.from_name("steering-lite-bsbench-v3")
+    out = args.out / MODEL_DIR
+
+    def fetch(rel):
+        local = out / rel
+        local.parent.mkdir(parents=True, exist_ok=True)
+        tmp = local.with_suffix(local.suffix + ".tmp")
+        with tmp.open("wb") as f:
+            f.writelines(cache.read_file(f"bsbench/{MODEL_DIR}/{rel}"))
+        tmp.replace(local)
+        return local
+
+    baselines = ("mean_diff", "random")
+    for method in baselines:
+        for rel in (f"walks/{method}_s0_full.json", f"answers/{method}_s0", f"answers_controls/{method}_s0"):
+            source = args.baseline / rel
+            if method == "random" and rel.startswith("answers_controls/"):
+                continue
+            path = out / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if not path.is_symlink():
+                assert source.exists(), source
+                path.symlink_to(source.resolve(), target_is_directory=source.is_dir())
+    for rel in ("answers/bare/bare.jsonl", "answers_controls/bare/bare.jsonl"):
+        remote = fetch(rel)
+        source = {row["scenario"]: (row["prompt"], row["text"]) for row in map(json.loads, (args.baseline / rel).open())}
+        assert all((row["prompt"], row["text"]) == source[row["scenario"]] for row in map(json.loads, remote.open())), rel
+    for method in args.methods:
+        assert method.startswith(("slow_proj-", "fast_proj-", "rand_proj-")), method
+        cert = json.loads(fetch(f"walks/{method}_s0_dev.json").read_text())
+        assert cert["status"] == "COMPLETE" and cert["method"] == method, cert["status"]
+        assert cert["layers"] == list(range(6, 25)), cert["layers"]
+        for path in (f"vectors/{method}_s0.json", f"vectors/{method}_s0.safetensors", f"calib/{method}_s0.json"):
+            fetch(path)
+        for rungs in cert["sides"].values():
+            for rung in rungs:
+                fetch(rung["answers"])
+                fetch(rung["control_answers"])
+        print(f"{method}\t{cert['timing']['total_s']:.1f}s\t{sum(map(len, cert['sides'].values()))} signed doses", flush=True)
+
+
+if __name__ == "__main__":
+    main()
