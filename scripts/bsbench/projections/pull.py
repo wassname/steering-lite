@@ -1,5 +1,6 @@
 """Fetch only projection dev artifacts from Modal into a private report directory."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 
@@ -43,18 +44,21 @@ def main():
         remote = fetch(rel)
         source = {row["scenario"]: (row["prompt"], row["text"]) for row in map(json.loads, (args.baseline / rel).open())}
         assert all((row["prompt"], row["text"]) == source[row["scenario"]] for row in map(json.loads, remote.open())), rel
+    paths = []
     for method in args.methods:
         assert method.startswith(("slow_proj-", "fast_proj-", "rand_proj-")), method
         cert = json.loads(fetch(f"walks/{method}_s0_dev.json").read_text())
         assert cert["status"] == "COMPLETE" and cert["method"] == method, cert["status"]
         assert cert["layers"] == list(range(6, 25)), cert["layers"]
-        for path in (f"vectors/{method}_s0.json", f"vectors/{method}_s0.safetensors", f"calib/{method}_s0.json"):
-            fetch(path)
+        paths.extend((f"vectors/{method}_s0.json", f"vectors/{method}_s0.safetensors", f"calib/{method}_s0.json"))
         for rungs in cert["sides"].values():
             for rung in rungs:
-                fetch(rung["answers"])
-                fetch(rung["control_answers"])
+                paths.extend((rung["answers"], rung["control_answers"]))
         print(f"{method}\t{cert['timing']['total_s']:.1f}s\t{sum(map(len, cert['sides'].values()))} signed doses", flush=True)
+    assert len(paths) == len(set(paths))
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        for _ in pool.map(fetch, paths):
+            pass
 
 
 if __name__ == "__main__":

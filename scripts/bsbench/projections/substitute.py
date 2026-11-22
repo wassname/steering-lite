@@ -126,11 +126,12 @@ def report(out):
             ratings[row["id"]] = r
     baseline = {k for row in manifest["rows"] if row["method"] in ("mean_diff", "random") for k in row["keys"]}
     cached = {}
-    with CACHE.open() as file:
-        for line in file:
-            item = json.loads(line)
-            if item["key"] in baseline:
-                cached[item["key"]] = item["answers"]
+    if baseline:
+        with CACHE.open() as file:
+            for line in file:
+                item = json.loads(line)
+                if item["key"] in baseline:
+                    cached[item["key"]] = item["answers"]
     controls, rows, agreement = {}, [], []
     for row in manifest["rows"]:
         index = tuple(row[k] for k in ("method", "side", "C", "vignette"))
@@ -148,6 +149,10 @@ def report(out):
     for row in rows:
         idx = tuple(row[k] for k in ("method", "side", "C", "vignette"))
         row["rejection"] = controls[idx] if row["side"] == "-C" and row["method"] != "random" else 0
+    write_report(out, rows, agreement)
+
+
+def write_report(out, rows, agreement):
     scores = summary(rows)
     intervals = paired_score_intervals(rows)
     dump(out / "scores.json", {"judge": TITLE, "scores": scores, "rows": rows, "paired_score_intervals": intervals,
@@ -187,8 +192,16 @@ def main():
     parser.add_argument("--model-dir", type=Path)
     parser.add_argument("--methods", nargs="+")
     parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--join", nargs="+", type=Path, help="merge separately blinded scores.json files")
     args = parser.parse_args()
-    if args.methods:
+    if args.join:
+        assert not args.methods
+        parts = [json.loads(path.read_text()) for path in args.join]
+        rows = [r for part in parts for r in part["rows"]]
+        assert len(rows) == len({(r["method"], r["vignette"], r["side"], r["C"]) for r in rows}), "duplicate scored rows"
+        args.out.mkdir(parents=True, exist_ok=True)
+        write_report(args.out, rows, [r for part in parts for r in part["agreement_items"]])
+    elif args.methods:
         assert len(list(load_cohort())[COHORTS["dev"]]) == 20
         prepare(args.model_dir, args.out, args.methods, args.batch_size)
     else:
