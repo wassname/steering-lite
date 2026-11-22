@@ -58,7 +58,7 @@ def read_train(path: Path) -> tuple[list[dict], str]:
     return rows, hashlib.sha256(data).hexdigest()
 
 
-def load_basis(path: Path, model_id: str, revision: str) -> tuple[Tensor, dict]:
+def load_basis(path: Path, model_id: str, revision: str, rank: int = RANK) -> tuple[Tensor, dict]:
     with path.open("rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
     if re.fullmatch(r"[a-f0-9]{64}", path.stem) and path.stem != digest:
@@ -69,8 +69,8 @@ def load_basis(path: Path, model_id: str, revision: str) -> tuple[Tensor, dict]:
         if metadata is None or not expected.items() <= metadata.items() or metadata['fit'] not in ('raw', 'sibling_position_centered'):
             raise ValueError(f"Basis identity mismatch: expected {expected} and a supported fit, found {metadata}")
         rows = write_rows(f, LAYER)
-        if rows.ndim != 2 or rows.shape[0] != RANK:
-            raise ValueError(f"Expected {RANK} write rows at block {LAYER}, got {tuple(rows.shape)}")
+        if rows.ndim != 2 or rows.shape[0] != rank:
+            raise ValueError(f"Expected {rank} write rows at block {LAYER}, got {tuple(rows.shape)}")
     return rows, dict(sha256=digest, metadata=metadata)
 
 
@@ -239,6 +239,7 @@ def main(argv=None):
     parser.add_argument("--model-id", required=True, help="Model ID recorded in the basis export (never fetched)")
     parser.add_argument("--revision", required=True, help="Full model commit recorded in the basis export")
     parser.add_argument("--basis", type=Path, required=True)
+    parser.add_argument("--rank", type=int, choices=(8, 16, 32, 64), default=RANK)
     parser.add_argument("--out", type=Path, required=True, help="A new output directory")
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--dtype", choices=("float32", "bfloat16"), default="float32")
@@ -251,7 +252,7 @@ def main(argv=None):
     if args.out.exists() or args.batch_size <= 0:
         parser.error("Use a new output directory and a positive batch size")
     questions, train_sha256 = read_train(args.train)
-    rows, basis = load_basis(args.basis, args.model_id, args.revision)
+    rows, basis = load_basis(args.basis, args.model_id, args.revision, args.rank)
 
     import transformers
 

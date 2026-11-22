@@ -57,12 +57,12 @@ def collect(prompts: str, out: str, stage: str) -> dict:
 
 
 @app.function(gpu="A100-40GB", cpu=2.0, memory=16384, timeout=2500, volumes={str(MOUNT): cache})
-def screen(basis: str, out: str):
+def screen(basis: str, out: str, rank: int):
     from projections.domain_states import MODEL, REVISION, load_model
     from slow_mode_screen import load_basis, read_train, run_screen
 
     questions, train_sha = read_train(Path('/repo/data/bsbench/slow_mode_train_v1.jsonl'))
-    rows, metadata = load_basis(volume_path(basis), MODEL, REVISION)
+    rows, metadata = load_basis(volume_path(basis), MODEL, REVISION, rank)
     model, tokenizer = load_model()
     try:
         run_screen(model, tokenizer, questions, rows, volume_path(out), batch_size=128,
@@ -74,9 +74,10 @@ def screen(basis: str, out: str):
 
 
 @app.local_entrypoint()
-def screen_train(basis: str, out: str):
+def screen_train(basis: str, out: str, rank: int = 64):
+    assert rank in (8, 16, 32, 64), rank
     assert cache.listdir(basis), basis
-    screen.remote(basis, out)
+    screen.with_options(timeout=2500 if rank >= 32 else 1100).remote(basis, out, rank)
 
 
 @app.local_entrypoint()
