@@ -95,7 +95,7 @@ def generate_rows(model, tokenizer, batch: list[dict], copies: int, cap: int) ->
     eos = model.generation_config.eos_token_id
     eos = {eos} if isinstance(eos, int) else set(eos)
     pad = tokenizer.pad_token_id
-    assert tokenizer.padding_side == "left" and pad is not None and tokenizer.eos_token_id in eos
+    assert tokenizer.padding_side == "left" and pad is not None and eos and None not in eos
     sample = copies > 1
     sampling = {k: v for k, v in NON_THINKING.items() if k not in ("presence_penalty", "min_p")} if sample else {}
     # min_p=0 is equivalent to disabling its filter. No minimum length or forced EOS.

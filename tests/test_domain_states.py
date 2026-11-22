@@ -1,17 +1,19 @@
 """Offline CPU smoke of the domain collector using the pinned tokenizer and a tiny Qwen3.5."""
 import json
+from pathlib import Path
 
 import pytest
 import torch
 
 
-def test_domain_collection(tmp_path):
+def test_domain_collection(tmp_path, monkeypatch):
     pytest.importorskip("transformers")
     from huggingface_hub import snapshot_download
     from huggingface_hub.errors import LocalEntryNotFoundError
     from transformers import AutoTokenizer, Qwen3_5ForCausalLM, Qwen3_5TextConfig
 
-    from scripts.bsbench.projections import domain_states as ds
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / 'scripts/bsbench'))
+    from projections import domain_states as ds
 
     try:
         snapshot = snapshot_download(ds.MODEL, revision=ds.REVISION, local_files_only=True)
@@ -25,6 +27,7 @@ def test_domain_collection(tmp_path):
                             eos_token_id=tok.eos_token_id, pad_token_id=tok.pad_token_id)
     torch.manual_seed(0)
     model = Qwen3_5ForCausalLM(cfg).eval().to(dtype=torch.bfloat16)
+    model.generation_config.eos_token_id = [tok.pad_token_id]  # Checkpoint EOS need not equal the tokenizer EOS.
     raw = "".join(json.dumps({"kind": "smoke", "id": f"smoke-{i}",
                               "user": f"Why is {'a small ' if i % 2 else ''}moon {i} made of paper?" + ds.LEGACY_SUFFIX}) + "\n"
                   for i in range(ds.N_PROMPTS)).encode()
