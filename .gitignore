@@ -20,5 +20,7 @@ node_modules/
 # PI/OpenAI: machine-only downloads and agent runtime state; research evidence stays tracked.
 .local/
 .pi/subagents/
+.pi/tasks/
+scripts/scratch/
 README.html
 README_files/

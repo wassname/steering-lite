@@ -81,7 +81,7 @@ COHORTS = {"dev": slice(0, 100, 5), "full": slice(0, 100), "ood": None}
 OOD = ROOT / "data/ood/alpaca_eval_8.jsonl"  # AlpacaEval indices 0,100,..,700: held-out check of C0 vs breakdown
 GEN_KEY = hashlib.sha256(json.dumps(GEN, sort_keys=True).encode()).hexdigest()[:8]
 CALIB = {"T": 50, "do_sample": True, "seed": 0}  # RMS-KL probe on steering-lite's default prompts
-PROJECTION_METHODS = {"slow_proj", "fast_proj", "rand_proj"}
+PROJECTION_METHODS = {"slow_proj", "fast_proj", "rand_proj", "slow_mode"}
 assert GRID[0] == 0.03125 and GRID[-1] == 16384.0
 
 
@@ -105,7 +105,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--head-sources", default="rp", help="head_out source families, comma-separated")
     parser.add_argument("--projection-k", type=int)
     parser.add_argument("--projection-basis", type=Path, help="slow_proj/fast_proj: safetensors of block-output write rows named by SHA-256")
-    parser.add_argument("--revision", help="Hugging Face commit, required for projection experiments")
+    parser.add_argument("--revision", help="Pin the Hugging Face model commit")
+    parser.add_argument("--signed-modes", type=lambda s: tuple(map(int, s.split(","))), default=())
+    parser.add_argument("--text-replay", action="store_true", help="Run only the long-answer text replay probe")
     parser.add_argument("--kl-target", type=float, default=1.0)
     parser.add_argument("--start-below", type=float, default=8.0)
     parser.add_argument("--stride", type=int, default=2)
@@ -150,8 +152,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                 parser.error("rand_proj draws its own basis")
         elif args.projection_basis is None or not re.fullmatch(r"[a-f0-9]{64}\.safetensors", args.projection_basis.name):
             parser.error("slow_proj/fast_proj require --projection-basis <sha256>.safetensors")
-    elif any(value is not None for value in (args.projection_k, args.projection_basis, args.revision)):
-        parser.error("projection arguments are only supported by the projection methods")
+    elif any(value is not None for value in (args.projection_k, args.projection_basis)):
+        parser.error("projection arguments are only supported by the basis methods")
+    if args.method == "slow_mode" and (args.layers is None or "," in args.layers):
+        parser.error("slow_mode needs exactly one explicit --layers block")
+    if args.signed_modes and (args.method != "slow_mode" or len(args.signed_modes) != args.projection_k):
+        parser.error("--signed-modes needs slow_mode and exactly --projection-k signed IDs")
+    if args.text_replay and (args.method not in ("mean_diff", "random", "slow_mode") or args.positions != "all" or args.cohort != "dev"):
+        parser.error("text replay needs mean_diff, random or slow_mode on dev at all positions")
     extraction = (("--layers", "layers"), ("--target-layer", "target_layer"), ("--n-pairs", "n_pairs"), ("--max-length", "max_length"), ("--no-think", "no_think"), ("--head-data", "head_data"))
     changed = [flag for flag, dest in extraction if getattr(args, dest) != parser.get_default(dest)]
     # --smoke writes to its own throw-away tree (outputs/bsbench-smoke), where extract_vector still fails on a mismatched cached vector
@@ -216,8 +224,11 @@ def extraction_entries(args) -> list[dict]:
 
 def selection_identity_for(args) -> dict | None:
     if args.method in PROJECTION_METHODS:
-        return {"k": args.projection_k, "revision": args.revision,
-                "basis_sha256": args.projection_basis.stem if args.projection_basis is not None else None}
+        identity = {"k": args.projection_k, "revision": args.revision,
+                    "basis_sha256": args.projection_basis.stem if args.projection_basis is not None else None}
+        if args.method == "slow_mode":
+            identity["signed_modes"] = list(args.signed_modes)
+        return identity
     if args.method != "head_out":
         return None
     return {"source": "6c658755", "data_sha256": hashlib.sha256(args.head_data.read_bytes()).hexdigest()
@@ -241,8 +252,11 @@ def extract_vector(args, model, tokenizer, layers) -> Vector:
         sources = tuple(args.head_sources.split(","))
         positive, negative = load_head_examples(tokenizer, args.head_data, source_model=args.head_source_model, sources=sources)
     else:
+        entries = extraction_entries(args)
+        if args.method == "slow_mode":
+            entries = list({entry["user_msg"]: entry for entry in reversed(entries)}.values())[::-1]
         positive, negative = make_persona_pairs(
-            tokenizer, n_pairs=args.n_pairs, thinking=not args.no_think, persona_pairs=PERSONAS, entries=extraction_entries(args),
+            tokenizer, n_pairs=args.n_pairs, thinking=not args.no_think, persona_pairs=PERSONAS, entries=entries,
             template=PERSONA_TEMPLATE, seed=args.seed,
         )
         if args.method == "head_out":
@@ -290,6 +304,9 @@ def extract_vector(args, model, tokenizer, layers) -> Vector:
         extra["k"] = args.projection_k
         if args.projection_basis is not None:
             extra["basis_path"] = str(args.projection_basis)
+    if args.method == "slow_mode":
+        extra["n_modes"] = extra.pop("k")
+        extra["signed_modes"] = args.signed_modes
     config = CONFIGS[args.method](layers=layers, dtype=getattr(torch, args.dtype), seed=args.seed, **extra)
     started = time.monotonic()
     vector = Vector.train(
@@ -661,7 +678,7 @@ def walk(args) -> None:
     root = model_dir(args.model)
     certificate_path = root / "walks" / f"{args.name}_s{args.seed}_{args.cohort}.json"
     previous = None
-    if certificate_path.exists() and not any((args.probe, args.profile, args.vjp_check, args.vjp_split)):
+    if certificate_path.exists() and not any((args.probe, args.profile, args.vjp_check, args.vjp_split, args.text_replay)):
         done = json.loads(certificate_path.read_text())
         if not args.smoke and walk_done(done, args):
             logger.info("WALK_CACHED method={} seed={} cohort={} certificate={} (no model load)", args.method, args.seed, args.cohort, certificate_path)
@@ -683,7 +700,7 @@ def walk(args) -> None:
         with safe_open(args.projection_basis, framework="pt") as file:
             expected = {"model": args.model, "revision": args.revision, "hook": "block_output", "fit_lag": "8"}
             assert expected.items() <= file.metadata().items(), (expected, file.metadata())
-            assert file.metadata()["fit"] in ("raw", "sibling_position_centered"), file.metadata()
+            assert file.metadata()["fit"] in ("raw", "sibling_position_centered", "pca1"), file.metadata()
     tokenizer = AutoTokenizer.from_pretrained(args.model, revision=args.revision)
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token_id = tokenizer.eos_token_id
@@ -697,6 +714,12 @@ def walk(args) -> None:
     (root / "runs").mkdir(parents=True, exist_ok=True)
     (root / "runs" / f"{RUN_ID}.json").write_text(json.dumps(runtime, indent=2) + "\n")
     logger.info("RUNTIME {}", runtime)
+    if args.text_replay:
+        from projections.text_replay import probe
+
+        vector = extract_vector(args, model, tokenizer, resolve_layers(model, args.method, args.layers))
+        probe(args, model, tokenizer, vector, rows, root / "text_replay" / f"{args.name}_s{args.seed}.json", timing["start"])
+        return
     if args.profile:
         profile(args, model, tokenizer, root / mode_output(args))
         return

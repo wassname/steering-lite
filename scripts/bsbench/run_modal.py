@@ -66,7 +66,7 @@ def cached_on_volume(argv: list[str]) -> bool:
 
     args = walk.parse_args(argv)
     walk.configure(args)
-    if args.smoke or args.probe:
+    if args.smoke or args.probe or args.text_replay:
         return False
     if args.profile or args.vjp_check or args.vjp_split:
         try:
@@ -112,6 +112,53 @@ def main(methods: str = "mean_diff,pca,vjp_resid", seeds: str = "0", cohort: str
             failed.append(f"{method} s{seed}")
     if failed:
         raise SystemExit(f"{len(failed)} of {len(handles)} walks FAILED: {', '.join(failed)}")
+
+
+@app.local_entrypoint()
+def slow_stage1(raw_basis: str, pca_basis: str, revision: str, dry_run: bool = False, only: str = "all"):
+    """Six bounded calls: four replay probes first, two standard dev walks."""
+    sys.path.insert(0, str(REPO / "scripts/bsbench"))
+    import walk
+
+    common = ["--preset", "qwen3.5-9b", "--revision", revision]
+    modes = lambda tag, k, basis: ["slow_mode", "--layers", "16", "--tag", tag, "--projection-k", str(k), "--projection-basis", basis]
+    top1 = modes("direct-raw-top1-b16", 1, raw_basis)
+    jobs = [
+        (["mean_diff", "--tag", "direct-replay"], 1100, "replay"),
+        (top1, 1100, "replay"),
+        (modes("direct-pca1-b16", 1, pca_basis), 1100, "replay"),
+        (["random", "--layers", "16", "--tag", "direct-replay-b16"], 1100, "replay"),
+        (top1, 1650, "walk"),
+        (modes("direct-raw-top3-b16", 3, raw_basis), 1650, "walk"),
+    ]
+    assert only in ("all", "replay", "walk"), only
+    handles = []
+    for spec, ceiling, phase in jobs:
+        if only not in ("all", phase):
+            continue
+        argv = spec + common + (["--text-replay"] if phase == "replay" else ["--controls", "--pairs", "bsbench_v1"])
+        if phase == "walk" and not dry_run:
+            for folder in ("answers", "answers_controls"):
+                assert cache.listdir(f"bsbench/Qwen--Qwen3.5-9B-g2351502a/{folder}/bare/bare.jsonl"), folder
+        # Keep probe and benchmark extraction paths separate across concurrent containers. — PI/OpenAI
+        if spec is top1 and phase == "replay":
+            argv[argv.index("--tag") + 1] += "-replay"
+        args = walk.parse_args(argv)
+        print(f"STAGE1 {phase} {args.name} timeout={ceiling}s argv={argv}", flush=True)
+        if not dry_run and args.projection_basis is not None:
+            assert cache.listdir(f"projection_bases/{args.projection_basis.name}"), args.projection_basis
+        if not dry_run and not cached_on_volume(argv):
+            handles.append((phase, args.name, run.with_options(gpu=args.gpu, cpu=2.0, memory=16384, timeout=ceiling).spawn(argv, args.model, revision)))
+    errors = []
+    for phase, name, handle in handles:
+        try:
+            handle.get()
+            print(f"STAGE1_DONE {phase} {name}", flush=True)
+        except Exception as exc:
+            errors.append(name)
+            print(f"STAGE1_FAILED {phase} {name}: {exc!r}", flush=True)
+    if errors:
+        raise SystemExit(f"Stage 1 had {len(errors)} failed calls")
 
 
 @app.local_entrypoint()

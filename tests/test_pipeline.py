@@ -39,7 +39,7 @@ METHODS = [
     "sspace", "sspace_pca", "corda_pca", "sspace_ablate", "sspace_scale", "sspace_pool",
     "spherical", "directional_ablation", "chars", "linear_act",
     "angular_steering", "random", "value_gram", "vjp_resid", "vjp_value", "query_steer", "head_out",
-    "sink_split", "sink_split_resid", "cache_mean_diff", "slow_proj", "fast_proj", "rand_proj",
+    "sink_split", "sink_split_resid", "cache_mean_diff", "slow_proj", "fast_proj", "rand_proj", "slow_mode",
 ]
 
 POS = [
@@ -78,6 +78,7 @@ def _make_cfg(method: str, layers=(1,)) -> sl.SteeringConfig:
         "angular_steering":     sl.AngularSteeringC(**common),
         "random":               sl.RandomC(**common),
         "slow_proj":            sl.SlowProjC(**common, k=2),
+        "slow_mode":            sl.SlowModeC(**common),
         "fast_proj":            sl.FastProjC(**common, k=2),
         "rand_proj":            sl.RandProjC(**common, k=2),
         "value_gram":           sl.ValueGramC(**common, r=2),
@@ -145,7 +146,7 @@ def test_pipeline(method, request, tmp_path):
     sl.detach(model)
 
     cfg = _make_cfg(method)
-    if method in ("slow_proj", "fast_proj"):
+    if method in ("slow_proj", "fast_proj", "slow_mode"):
         rows = torch.eye(model.config.hidden_size)[:2].clone()
         rows[1, :2] = 2 ** -0.5  # nonorthogonal unit rows, spanning the first two coordinates
         path = tmp_path / "synthetic_basis.safetensors"
@@ -166,6 +167,13 @@ def test_pipeline(method, request, tmp_path):
         torch.testing.assert_close(v.stacked[1]["v"][0], expected / expected.norm())
         if method in ("slow_proj", "fast_proj"):
             path.unlink()  # attach and reload need only the projected vector
+    if method == "slow_mode":
+        raw = v.stacked[1]["v"][0]
+        torch.testing.assert_close((rows @ raw).abs().max(), torch.tensor(1.0))
+        frozen = _train(model, tok, POS, NEG, replace(cfg, n_modes=2, signed_modes=(1, -2)), batch_size=2, max_length=64)
+        expected = rows[0] - rows[1]
+        torch.testing.assert_close(frozen.stacked[1]["v"][0], expected / expected.norm())
+        path.unlink()
     assert isinstance(v, Vector)
     all_tensors = (
         [t for d in v.shared.values()  for t in d.values()] +

@@ -47,11 +47,12 @@ def main():
         assert all((row["prompt"], row["text"]) == source[row["scenario"]] for row in map(json.loads, remote.open())), rel
     paths = []
     for method in args.methods:
-        assert method.startswith(("slow_proj-", "fast_proj-", "rand_proj-")), method
+        assert method.startswith(("slow_proj-", "fast_proj-", "rand_proj-", "slow_mode-")), method
         cert = json.loads(fetch(f"walks/{method}_s0_dev.json").read_text())
         allowed = {"COMPLETE", "RUNNING"} if args.allow_running else {"COMPLETE"}
         assert cert["status"] in allowed and cert["method"] == method, cert["status"]
-        assert cert["layers"] == list(range(6, 25)), cert["layers"]
+        expected_layers = [16] if method.startswith("slow_mode-") else list(range(6, 25))
+        assert cert["layers"] == expected_layers, cert["layers"]
         paths.extend((f"vectors/{method}_s0.json", f"vectors/{method}_s0.safetensors", f"calib/{method}_s0.json"))
         for rungs in cert["sides"].values():
             for rung in rungs:

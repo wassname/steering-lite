@@ -28,6 +28,7 @@ from .variants.linear_act import LinearAcTC
 from .variants.angular_steering import AngularSteeringC
 from .variants.random import RandomC
 from .variants.slow_proj import SlowProjC
+from .variants.slow_mode import SlowModeC
 from .variants.fast_proj import FastProjC
 from .variants.rand_proj import RandProjC
 from .variants.value_gram import ValueGramC
@@ -57,6 +58,7 @@ __all__ = [
     "AngularSteeringC",
     "RandomC",
     "SlowProjC",
+    "SlowModeC",
     "FastProjC",
     "RandProjC",
     "ValueGramC",
