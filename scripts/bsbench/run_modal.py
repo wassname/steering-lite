@@ -36,7 +36,7 @@ cache = modal.Volume.from_name("steering-lite-bsbench-v3", create_if_missing=Tru
 
 
 @app.function(volumes={"/cache": cache}, timeout=6 * 60 * 60)  # GPU comes from the walk's preset (config.py), set at spawn
-def run(argv: list[str], model: str) -> str:
+def run(argv: list[str], model: str, revision: str | None = None) -> str:
     """One walk of scripts/bsbench/walk.py; outputs/bsbench and outputs/bsbench-smoke live on the Volume."""
     from huggingface_hub import snapshot_download
 
@@ -46,7 +46,11 @@ def run(argv: list[str], model: str) -> str:
     for name in ("bsbench", "bsbench-smoke"):
         if not Path(f"/repo/outputs/{name}").exists():
             os.symlink(f"/cache/{name}", f"/repo/outputs/{name}")
-    snapshot_download(model)
+    if "--projection-basis" in argv:
+        index = argv.index("--projection-basis") + 1
+        argv[index] = str(Path("/cache/projection_bases") / Path(argv[index]).name)
+        assert Path(argv[index]).is_file(), argv[index]
+    snapshot_download(model, revision=revision)
     cache.commit()
     try:
         subprocess.run([sys.executable, "scripts/bsbench/walk.py", *argv], cwd="/repo", check=True)
@@ -79,7 +83,7 @@ def cached_on_volume(argv: list[str]) -> bool:
 
 
 @app.local_entrypoint()
-def main(methods: str = "mean_diff,pca,vjp_resid", seeds: str = "0", cohort: str = "dev", extra: str = ""):
+def main(methods: str = "mean_diff,pca,vjp_resid", seeds: str = "0", cohort: str = "dev", extra: str = "", timeout_seconds: int = 21600):
     if seeds == "auto":
         assert methods == "random", "auto seeds is the cohort's random-reference schedule"
         sys.path.insert(0, str(REPO / "scripts/bsbench"))
@@ -94,8 +98,11 @@ def main(methods: str = "mean_diff,pca,vjp_resid", seeds: str = "0", cohort: str
     import walk
     presets = {job: walk.parse_args(argvs[job]) for job in todo}
     for job, args in presets.items():
-        print(f"PRESET\t{job[0]}\ts{job[1]}\t{args.preset} model={args.model} gpu={args.gpu} batch={args.batch_size}")
-    handles = {job: run.with_options(gpu=presets[job].gpu).spawn(argvs[job], presets[job].model) for job in todo}
+        if args.projection_basis is not None:
+            assert cache.listdir(f"projection_bases/{args.projection_basis.name}"), args.projection_basis
+        print(f"PRESET\t{job[0]}\ts{job[1]}\t{args.preset} model={args.model} gpu={args.gpu} batch={args.batch_size} timeout={timeout_seconds}s")
+    handles = {job: run.with_options(gpu=presets[job].gpu, timeout=timeout_seconds).spawn(
+        argvs[job], presets[job].model, presets[job].revision) for job in todo}
     failed = []
     for (method, seed), handle in handles.items():
         try:

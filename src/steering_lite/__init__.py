@@ -27,6 +27,9 @@ from .variants.chars import CHaRSC
 from .variants.linear_act import LinearAcTC
 from .variants.angular_steering import AngularSteeringC
 from .variants.random import RandomC
+from .variants.slow_proj import SlowProjC
+from .variants.fast_proj import FastProjC
+from .variants.rand_proj import RandProjC
 from .variants.value_gram import ValueGramC
 from .variants.cache_mean_diff import CacheMeanDiffC
 from .variants.vjp_resid import VjpResidC
@@ -53,6 +56,9 @@ __all__ = [
     "LinearAcTC",
     "AngularSteeringC",
     "RandomC",
+    "SlowProjC",
+    "FastProjC",
+    "RandProjC",
     "ValueGramC",
     "CacheMeanDiffC",
     "VjpResidC",

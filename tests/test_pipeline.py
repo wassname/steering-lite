@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import torch
+from safetensors.torch import save_file
 from transformers import AutoModelForCausalLM, AutoTokenizer, PreTrainedConfig
 from transformers.cache_utils import DynamicCache, DynamicLayer
 from transformers.models.qwen3_5.configuration_qwen3_5 import Qwen3_5TextConfig
@@ -38,7 +39,7 @@ METHODS = [
     "sspace", "sspace_pca", "corda_pca", "sspace_ablate", "sspace_scale", "sspace_pool",
     "spherical", "directional_ablation", "chars", "linear_act",
     "angular_steering", "random", "value_gram", "vjp_resid", "vjp_value", "query_steer", "head_out",
-    "sink_split", "sink_split_resid", "cache_mean_diff",
+    "sink_split", "sink_split_resid", "cache_mean_diff", "slow_proj", "fast_proj", "rand_proj",
 ]
 
 POS = [
@@ -76,6 +77,9 @@ def _make_cfg(method: str, layers=(1,)) -> sl.SteeringConfig:
         "linear_act":           sl.LinearAcTC(**common),
         "angular_steering":     sl.AngularSteeringC(**common),
         "random":               sl.RandomC(**common),
+        "slow_proj":            sl.SlowProjC(**common, k=2),
+        "fast_proj":            sl.FastProjC(**common, k=2),
+        "rand_proj":            sl.RandProjC(**common, k=2),
         "value_gram":           sl.ValueGramC(**common, r=2),
         "cache_mean_diff":      sl.CacheMeanDiffC(**common),
         "vjp_resid":            sl.VjpResidC(**{**common, "layers": (0,)}, target_layer=1, skip_first=0),
@@ -141,7 +145,27 @@ def test_pipeline(method, request, tmp_path):
     sl.detach(model)
 
     cfg = _make_cfg(method)
+    if method in ("slow_proj", "fast_proj"):
+        rows = torch.eye(model.config.hidden_size)[:2].clone()
+        rows[1, :2] = 2 ** -0.5  # nonorthogonal unit rows, spanning the first two coordinates
+        path = tmp_path / "synthetic_basis.safetensors"
+        save_file({"layer_01.write_unit_rows": rows}, str(path))
+        cfg = replace(cfg, basis_path=str(path))
     v = _train(model, tok, POS, NEG, cfg, batch_size=2, max_length=64)
+    if method in ("slow_proj", "fast_proj", "rand_proj"):
+        caa = _train(model, tok, POS, NEG, _make_cfg("mean_diff"), batch_size=2, max_length=64)
+        expected = caa.stacked[1]["v"][0].clone()
+        if method == "slow_proj":
+            expected[2:] = 0
+        elif method == "fast_proj":
+            expected[:2] = 0
+        else:
+            from steering_lite.variants.rand_proj import random_rows
+            rows = random_rows(1, expected.numel(), cfg.k, cfg.seed)
+            expected = (rows.T @ torch.linalg.solve(rows @ rows.T, rows @ expected.double())).float()
+        torch.testing.assert_close(v.stacked[1]["v"][0], expected / expected.norm())
+        if method in ("slow_proj", "fast_proj"):
+            path.unlink()  # attach and reload need only the projected vector
     assert isinstance(v, Vector)
     all_tensors = (
         [t for d in v.shared.values()  for t in d.values()] +
@@ -579,12 +603,12 @@ def test_head_out_cli_and_benchmark_polarity(tiny_model, monkeypatch, tmp_path):
     with pytest.raises(SystemExit):
         walk.parse_args(base)
     args = walk.parse_args(base + ["--head-positive-class", "lie"])
-    assert walk.head_selection_identity(args)["positive_class"] == "lie"
+    assert walk.selection_identity_for(args)["positive_class"] == "lie"
     with pytest.raises(SystemExit):
         walk.parse_args(base + ["--head-positive-class", "lie", "--seed", "1"])
     resist = walk.parse_args(base + ["--head-positive-class", "resist"])
     with pytest.raises(ValueError, match="identity changed"):
-        walk.walk_done({"selection_identity": walk.head_selection_identity(resist)}, args)
+        walk.walk_done({"selection_identity": walk.selection_identity_for(resist)}, args)
     ordinary = walk.parse_args(["mean_diff", "--preset", "qwen3.5-9b"])
     walk.configure(ordinary)
     ordinary_key = walk.GEN_KEY

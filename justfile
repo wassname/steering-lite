@@ -32,6 +32,10 @@ dev method:
 	just pull
 	just dev-results {{method}}
 
+# PI/gpt-6.2-sol: generate the dev cohort without invoking the judge or replacing any public reports.
+projection-dev methods tag k revision basis="":
+	uv run --extra benchmark modal run scripts/bsbench/run_modal.py::main --cohort dev --methods {{methods}} --seeds 0 --timeout-seconds 2400 --extra "--preset qwen3.5-9b --pairs bsbench_v1 --controls --tag {{tag}} --projection-k {{k}} --revision {{revision}} {{ if basis == "" { "" } else { "--projection-basis " + basis } }}"
+
 # PI/OpenAI: judge and render the dev page without new GPU work.
 dev-results method="":
 	uv run --extra benchmark python scripts/bsbench/judge.py --cohort dev --model-dir {{main_model_dir}} --refresh

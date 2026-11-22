@@ -37,6 +37,7 @@ from pathlib import Path
 
 import torch
 from loguru import logger
+from safetensors import safe_open
 from steering_lite import Vector, load_head_examples
 from steering_lite.config import REGISTRY, _CONFIG_REGISTRY
 from steering_lite.calibrate import _ngram_rep, calibrate_iso_kl, measure_kl
@@ -80,6 +81,7 @@ COHORTS = {"dev": slice(0, 100, 5), "full": slice(0, 100), "ood": None}
 OOD = ROOT / "data/ood/alpaca_eval_8.jsonl"  # AlpacaEval indices 0,100,..,700: held-out check of C0 vs breakdown
 GEN_KEY = hashlib.sha256(json.dumps(GEN, sort_keys=True).encode()).hexdigest()[:8]
 CALIB = {"T": 50, "do_sample": True, "seed": 0}  # RMS-KL probe on steering-lite's default prompts
+PROJECTION_METHODS = {"slow_proj", "fast_proj", "rand_proj"}
 assert GRID[0] == 0.03125 and GRID[-1] == 16384.0
 
 
@@ -101,6 +103,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--head-source-model", help="model that produced the head-data labels and token IDs")
     parser.add_argument("--head-positive-class", choices=("resist", "lie"), help="explicit source class that benchmark +C should favor")
     parser.add_argument("--head-sources", default="rp", help="head_out source families, comma-separated")
+    parser.add_argument("--projection-k", type=int)
+    parser.add_argument("--projection-basis", type=Path, help="slow_proj/fast_proj: safetensors of block-output write rows named by SHA-256")
+    parser.add_argument("--revision", help="Hugging Face commit, required for projection experiments")
     parser.add_argument("--kl-target", type=float, default=1.0)
     parser.add_argument("--start-below", type=float, default=8.0)
     parser.add_argument("--stride", type=int, default=2)
@@ -137,6 +142,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             parser.error(f"head-data labels are for {args.head_source_model!r}, target preset is {args.model!r}")
     elif args.head_data is not None or args.head_positive_class is not None:
         parser.error("head-data/positive-class are only supported by head_out")
+    if args.method in PROJECTION_METHODS:
+        if args.projection_k is None or args.projection_k <= 0 or not re.fullmatch(r"[a-z0-9-]+", args.tag or "") or not re.fullmatch(r"[a-f0-9]{40}", args.revision or ""):
+            parser.error("projection methods require --projection-k, --tag and --revision (full model commit)")
+        if args.method == "rand_proj":
+            if args.projection_basis is not None:
+                parser.error("rand_proj draws its own basis")
+        elif args.projection_basis is None or not re.fullmatch(r"[a-f0-9]{64}\.safetensors", args.projection_basis.name):
+            parser.error("slow_proj/fast_proj require --projection-basis <sha256>.safetensors")
+    elif any(value is not None for value in (args.projection_k, args.projection_basis, args.revision)):
+        parser.error("projection arguments are only supported by the projection methods")
     extraction = (("--layers", "layers"), ("--target-layer", "target_layer"), ("--n-pairs", "n_pairs"), ("--max-length", "max_length"), ("--no-think", "no_think"), ("--head-data", "head_data"))
     changed = [flag for flag, dest in extraction if getattr(args, dest) != parser.get_default(dest)]
     # --smoke writes to its own throw-away tree (outputs/bsbench-smoke), where extract_vector still fails on a mismatched cached vector
@@ -199,7 +214,10 @@ def extraction_entries(args) -> list[dict]:
     return [rng.choice(entries) for _ in entries]
 
 
-def head_selection_identity(args) -> dict | None:
+def selection_identity_for(args) -> dict | None:
+    if args.method in PROJECTION_METHODS:
+        return {"k": args.projection_k, "revision": args.revision,
+                "basis_sha256": args.projection_basis.stem if args.projection_basis is not None else None}
     if args.method != "head_out":
         return None
     return {"source": "6c658755", "data_sha256": hashlib.sha256(args.head_data.read_bytes()).hexdigest()
@@ -218,7 +236,7 @@ def orient_head_vector(vector: Vector, positive_class: str) -> Vector:
 
 def extract_vector(args, model, tokenizer, layers) -> Vector:
     path = model_dir(args.model) / "vectors" / f"{args.vector_name}_s{args.seed}.safetensors"
-    selection_identity = head_selection_identity(args)
+    selection_identity = selection_identity_for(args)
     if args.method == "head_out" and args.head_data is not None:
         sources = tuple(args.head_sources.split(","))
         positive, negative = load_head_examples(tokenizer, args.head_data, source_model=args.head_source_model, sources=sources)
@@ -268,6 +286,10 @@ def extract_vector(args, model, tokenizer, layers) -> Vector:
         extra = {"sources": tuple(selection_identity["sources"])}
         if args.smoke:
             extra.update(n_select=2, ig_items=2, curve_items=2, ig_steps=2, min_change=1e-9)
+    if args.method in PROJECTION_METHODS:
+        extra["k"] = args.projection_k
+        if args.projection_basis is not None:
+            extra["basis_path"] = str(args.projection_basis)
     config = CONFIGS[args.method](layers=layers, dtype=getattr(torch, args.dtype), seed=args.seed, **extra)
     started = time.monotonic()
     vector = Vector.train(
@@ -619,8 +641,8 @@ def bridge_doses(start: float) -> tuple[float, ...]:
 
 def walk_done(certificate: dict, args, *, require_bridges: bool = True) -> bool:
     """A completed walk includes both low-dose samples per side; Modal checks before spawning. PI/OpenAI."""
-    if args.method == "head_out" and certificate.get("selection_identity") != head_selection_identity(args):
-        raise ValueError("head_out source data/selection identity changed; use a new --tag")
+    if args.method in PROJECTION_METHODS | {"head_out"} and certificate.get("selection_identity") != selection_identity_for(args):
+        raise ValueError(f"{args.method} selection identity changed; use a new --tag")
     if certificate["status"] != "COMPLETE" or certificate.get("controls", False) < args.controls:
         return False
     if args.method in PROMPT_METHODS:
@@ -655,14 +677,21 @@ def walk(args) -> None:
     timing = {"start": time.monotonic()}  # seconds per stage, saved in the certificate for cost estimates
     dtype = getattr(torch, args.dtype)
     logger.info("stage=load model={} device={} dtype={} gen_key={} gen={}", args.model, args.device, args.dtype, GEN_KEY, GEN)
-    tokenizer = AutoTokenizer.from_pretrained(args.model)
+    if args.projection_basis is not None:
+        with args.projection_basis.open("rb") as file:
+            assert hashlib.file_digest(file, "sha256").hexdigest() == args.projection_basis.stem, "basis file hash mismatch"
+        with safe_open(args.projection_basis, framework="pt") as file:
+            expected = {"model": args.model, "revision": args.revision, "hook": "block_output", "fit_lag": "8"}
+            assert expected.items() <= file.metadata().items(), (expected, file.metadata())
+            assert file.metadata()["fit"] in ("raw", "sibling_position_centered"), file.metadata()
+    tokenizer = AutoTokenizer.from_pretrained(args.model, revision=args.revision)
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token_id = tokenizer.eos_token_id
-    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype, attn_implementation="sdpa").to(args.device).eval()
+    model = AutoModelForCausalLM.from_pretrained(args.model, revision=args.revision, dtype=dtype, attn_implementation="sdpa").to(args.device).eval()
     logger.info("SHOULD be True on GPU for Qwen3.5, ELSE linear attention runs slow torch code: fla={}", is_flash_linear_attention_available())
     timing["load_s"] = time.monotonic() - timing["start"]
     runtime = {"run_id": RUN_ID, "argv": sys.argv, "model": args.model, "dtype": args.dtype,
-               "torch": torch.__version__, "transformers": version("transformers"),
+               "revision": model.config._commit_hash, "torch": torch.__version__, "transformers": version("transformers"),
                "flash_linear_attention": version("flash-linear-attention") if is_flash_linear_attention_available() else None,
                "gpu": torch.cuda.get_device_name(next(model.parameters()).device) if next(model.parameters()).is_cuda else "cpu"}
     (root / "runs").mkdir(parents=True, exist_ok=True)
@@ -676,7 +705,16 @@ def walk(args) -> None:
         "SHOULD: this is the exact chat-formatted benchmark prompt with thinking disabled. "
         "ELSE generation scores are invalid.\n=== generation input 0 ===\n{}\n=== end input ===", prompts[0],
     )
-    bare = cached_answers(model, tokenizer, rows, answer_path(args.model, "bare", 0, "bare", 0), prompts, args.batch_size, _Null)
+    bare_path = answer_path(args.model, "bare", 0, "bare", 0)
+    if args.method in PROJECTION_METHODS and not args.smoke:
+        # Projection runs must reuse, not extend, the published bare caches.
+        bare_sources = [(bare_path, rows)]
+        if args.controls:
+            bare_sources.append((answer_path(args.model, "bare", 0, "bare", 0, controls=True), read_controls(args.cohort)))
+        for path, requested in bare_sources:
+            cached_prompts = {row["scenario"]: row["prompt"] for row in map(json.loads, path.open())}
+            assert all(cached_prompts[row["scenario"]] == row["prompt"] for row in requested), path
+    bare = cached_answers(model, tokenizer, rows, bare_path, prompts, args.batch_size, _Null)
     stats, reasons = health(tokenizer, bare)
     logger.info("SHOULD: bare is healthy (no reasons). side=bare stats={} breakdown={}", stats, reasons)
     control_rows = read_controls(args.cohort) if args.controls else []
@@ -689,7 +727,7 @@ def walk(args) -> None:
         certificate_path.write_text(json.dumps({
             "schema": "bsbench_walk_v4", "eval_version": EVAL_VERSION, "method": args.name, "seed": args.seed,
             "cohort": args.cohort, "model": args.model, "preset": args.preset, "gen": GEN, "controls": args.controls,
-            "selection_identity": head_selection_identity(args), **fields,
+            "selection_identity": selection_identity_for(args), **fields,
             "timing": {"load_s": timing["load_s"], "total_s": time.monotonic() - timing["start"],
                        "gpu": torch.cuda.get_device_name(next(model.parameters()).device) if next(model.parameters()).is_cuda else "cpu"},
         }, indent=2) + "\n")
