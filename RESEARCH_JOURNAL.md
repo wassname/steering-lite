@@ -719,3 +719,11 @@ Source: `slop/reviews/2026-10-08_jev_batching/cli_verification.log`. Independent
 Keep selective blind grading and use the same order correction in both entry points.
 
 PI/gpt-6.1-sol
+
+## 2026-11-23 — Jev rescore of the slow-subspace projection pilot
+
+I rescored the same Qwen3.5-9B dev answers with the README judge. The largest admissible shift toward accepting a false premise was +0.96 for the four slow-only projections versus +1.82 for the full mean-difference vector. Mean difference scored −0.420 with Jev versus −0.253 with the substitute judge. Rank agreement was 0.785 for premise change on 1,440 answer pairs, but 0.399 for the 12 dose-selected scores. The raw rank-64 complement scored −0.287 versus −0.202 for random rank-64 projection; the paired interval includes either ordering. These are 20-question, one-seed, three-dose results; they are not the published protocol.
+
+Evidence and complete table: `outputs/20261122_slow_modes/report.md`, section “rescore with the README judge”. The question was about retaining the projection, not about writing along one selected mode. The [direct-mode protocol](slop/plans/20261123_direct_slow_mode.md) tests the latter separately.
+
+— PI/OpenAI
