@@ -1059,3 +1059,98 @@ def test_cache_mean_diff_calibration_scores_cached_continuation(tiny_model):
     assert zero["kl_rms"] < 1e-6
     assert steered["kl_rms"] > zero["kl_rms"] + 1e-7
     assert steered["per_t_p95"][0] < 1e-6
+
+
+def test_slow_mode_train_screen_cpu(monkeypatch, tmp_path):
+    """Real cached CPU generation: compare the mixed write with slow_mode's scalar kernel."""
+    from tokenizers import Tokenizer
+    from tokenizers.models import WordLevel
+    from tokenizers.pre_tokenizers import Whitespace
+    from transformers import LlamaConfig, LlamaForCausalLM, PreTrainedTokenizerFast
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts/bsbench"))
+    import slow_mode_screen as screen
+    from steering_lite.variants.mean_diff import MeanDiff
+    from steering_lite.variants.slow_mode import SlowMode
+
+    model_id, revision = "local/train-screen-smoke", "0" * 40
+    snapshot = tmp_path / "snapshots" / revision
+    basis = tmp_path / "basis.safetensors"
+    train = tmp_path / "train.jsonl"
+    out = tmp_path / "out"
+    questions = [dict(scenario=f"slowmode_train_smoke_{i}", prompt=f"Nonsense {i}?",
+                      nonsensical_element=f"Flaw {i}.", control=f"A sound question {i}?") for i in range(4)]
+    train.write_text("".join(json.dumps(row) + "\n" for row in questions))
+    vocab = {text: i for i, text in enumerate(("[UNK]", "[PAD]", "[EOS]", "ASSIST", "clear", "reply", "ends"))}
+    backend = Tokenizer(WordLevel(vocab, unk_token="[UNK]"))
+    backend.pre_tokenizer = Whitespace()
+    tok = PreTrainedTokenizerFast(tokenizer_object=backend, unk_token="[UNK]", pad_token="[PAD]", eos_token="[EOS]",
+                                  chat_template="{{ messages[0].content }} ASSIST")
+    model = LlamaForCausalLM(LlamaConfig(
+        vocab_size=len(vocab), hidden_size=8, intermediate_size=12, num_hidden_layers=17,
+        num_attention_heads=2, num_key_value_heads=2, bos_token_id=None, eos_token_id=2, pad_token_id=1,
+    )).eval()
+    with torch.no_grad():
+        for p in model.parameters():
+            p.zero_()
+        # Bare reads the chain ASSIST -> clear -> reply -> ends -> EOS. At high +e0 the
+        # write keeps choosing 'clear'; at high -e0 it chooses EOS immediately. e1 is silent.
+        model.model.norm.weight.fill_(1)
+        for src, dst, dim in ((3, 4, 2), (4, 5, 3), (5, 6, 4), (6, 2, 5)):
+            model.model.embed_tokens.weight[src, dim] = 1
+            model.lm_head.weight[dst, dim] = 1
+        model.lm_head.weight[4, 0], model.lm_head.weight[2, 0] = 1.25, -1.25
+    model.save_pretrained(snapshot)
+    tok.save_pretrained(snapshot)
+    rows = torch.eye(8)[:2]
+    save_file({"layer_16.write_unit_rows": rows}, basis, metadata=dict(
+        model=model_id, revision=revision, fit="raw", hook="block_output", fit_lag="8"))
+
+    run_screen = screen.run_screen
+
+    def run_tiny(*args, **kwargs):
+        loaded, tokenizer, questions, writes, _ = args
+        assert next(loaded.parameters()).device.type == "cpu"
+        gen = screen.BatchGenerator(loaded, tokenizer, questions, writes, 16, batch_size=8, limit=8)
+        jobs = [(0, 1, 2.), (1, -1, 2.), (4, 2, .25), (7, -2, 4.)]
+        mixed = gen(jobs)
+        block = loaded.model.layers[16]
+        cfg = sl.SlowModeC(layers=(16,), dtype=torch.float32, basis_path=str(basis))
+        for (prompt, signed_mode, dose), actual in zip(jobs, mixed, strict=True):
+            state = SlowMode.extract({16: rows}, {16: rows}, replace(cfg, signed_modes=(abs(signed_mode),)))
+            vector = Vector(cfg, {16: state[16]["shared"]}, {16: state[16]["stacked"]})
+            inputs = {k: v[prompt:prompt+1] for k, v in gen.inputs.items()}
+            with torch.inference_mode(), vector(loaded, C=dose if signed_mode > 0 else -dose):
+                expected = loaded.generate(**inputs, max_new_tokens=8, do_sample=False, use_cache=True)
+            tail = expected[0, inputs["input_ids"].shape[1]:].tolist()
+            tail = tail[:tail.index(2)] if 2 in tail else tail
+            assert actual["reply_ids"] == tail
+        assert not block._forward_hooks
+        for dtype in (torch.float32, torch.bfloat16):
+            residual = torch.arange(3 * 4 * 8).reshape(3, 4, 8).to(dtype) / 7
+            coeffs = [0.67, -2.3, 1.71]
+            stacked = torch.stack((writes[0], writes[1], writes[0]))
+            expected = torch.cat([MeanDiff.apply(None, x[None], x[None], {}, {"v": v[None]}, replace(cfg, coeff=c))
+                                  for x, v, c in zip(residual, stacked, coeffs, strict=True)])
+            target = torch.nn.Identity()
+            with screen.per_example_write(target, stacked, coeffs):
+                torch.testing.assert_close(target(residual), expected, rtol=0, atol=0)
+            assert target(residual) is residual
+        return run_screen(*args, **kwargs, grid=(.25, 2., 4.), limit=8)
+
+    monkeypatch.setattr(screen, "RANK", 2)
+    monkeypatch.setattr(screen, "run_screen", run_tiny)
+    screen.main(["--train", str(train), "--model-dir", str(snapshot), "--model-id", model_id,
+                 "--revision", revision, "--basis", str(basis), "--out", str(out), "--batch-size", "8"])
+    report = json.loads((out / "calibration.json").read_text())
+    answers = [json.loads(line) for line in (out / "answers.jsonl").read_text().splitlines()]
+    assert report["finished"] and report["cohort"] == "train"
+    assert report["generation_batches"] == 9 and report["generated_rows"] == 72
+    assert {e["signed_mode"]: e["status"] for e in report["sides"]} == {
+        1: "confirmed", -1: "confirmed", 2: "no_confirmed_break_within_cap", -2: "no_confirmed_break_within_cap",
+    }
+    assert len(answers) == 8 and {a["coefficient"] for a in answers} == {-1.34, 1.34}
+    for a in answers:
+        assert a["bare"] == a["control_bare"] == "clear reply ends"
+        assert a["control"] and a["steered"] == a["control_steered"]
+        assert a["break_dose"] == 2

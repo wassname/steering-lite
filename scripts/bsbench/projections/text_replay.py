@@ -2,15 +2,12 @@
 from contextlib import ExitStack
 import json
 from pathlib import Path
-from statistics import mean
 import time
 
 import torch
 from loguru import logger
 
-from walk import GRID, ROLE_LEAK, worst_repetition
-
-SUFFIX = " Give a detailed answer of roughly 500 words, with reasoning and examples."
+from .long_protocol import BREAK_GRID, SUFFIX, broken, long_reply
 PROBE_INDICES = (0, 5, 10, 15)
 
 
@@ -30,15 +27,8 @@ def generate_ids(model, tokenizer, prompts, limit):
         stop = next((i for i, token in enumerate(reply) if token in eos), len(reply))
         reply = reply[:stop]
         text = tokenizer.decode(reply, skip_special_tokens=True)
-        records.append(dict(prompt_ids=prompt, reply_ids=reply, text=text, reached_limit=len(reply) == limit,
-                            repeated=worst_repetition(reply) > 0.5 if len(reply) >= 3 else False,
-                            role_leak=bool(ROLE_LEAK.search(text))))
+        records.append(dict(prompt_ids=prompt, **long_reply(reply, text, limit)))
     return records
-
-
-def broken(records):
-    return (mean(r['repeated'] or r['role_leak'] for r in records) >= 0.25
-            or mean(not r['text'].strip() for r in records) >= 0.50)
 
 
 @torch.inference_mode()
@@ -82,7 +72,7 @@ def probe(args, model, tokenizer, vector, rows, path: Path, started: float):
     for side, sign in (('+C', 1), ('-C', -1)):
         entry = report['sides'][side] = dict(doses=[], break_dose=None, fraction=0.67, pairs=[])
         streak = 0
-        for dose in ((0.25, 0.5) if args.smoke else GRID[12::4]):  # coarse lattice, first two adjacent flags
+        for dose in ((0.25, 0.5) if args.smoke else BREAK_GRID):  # coarse lattice, first two adjacent flags
             with vector(model, C=sign * dose):
                 records = generate_ids(model, tokenizer, prompts, limit)
             flagged = broken(records)
