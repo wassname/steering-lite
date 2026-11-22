@@ -42,7 +42,7 @@ def broken(records):
 
 
 @torch.inference_mode()
-def read_text(model, record, writes):
+def read_text(model, record, writes, *, per_block=False):
     """Project each replayed reply token onto the signed write, with the write disabled."""
     start = len(record['prompt_ids'])
     ids = torch.tensor([record['prompt_ids'] + record['reply_ids']], device=next(model.parameters()).device)
@@ -60,7 +60,7 @@ def read_text(model, record, writes):
             hooks.callback(handle.remove)
         model(input_ids=ids, use_cache=False, logits_to_keep=1)
     assert traces.keys() == writes.keys() and all(len(x) == len(record['reply_ids']) for x in traces.values())
-    return torch.stack(list(traces.values())).sum(0)
+    return traces if per_block else torch.stack(list(traces.values())).sum(0)
 
 
 @torch.inference_mode()
@@ -103,7 +103,7 @@ def probe(args, model, tokenizer, vector, rows, path: Path, started: float):
         with vector(model, C=C):
             steered = generate_ids(model, tokenizer, prompts, limit)
         writes = {l: C * state['v'].sum(0).float() for l, state in vector.stacked.items()}
-        assert not any(vector.shared[l] for l in writes), 'probe only supports constant additive writes'
+        assert not any(vector.shared.values()), 'probe only supports constant additive writes'
         norm_sq = sum(w.square().sum().item() for w in writes.values())
         assert norm_sq > 0
         for row, a, b in zip(rows, bare, steered, strict=True):
@@ -121,3 +121,55 @@ def probe(args, model, tokenizer, vector, rows, path: Path, started: float):
     report['finished'] = True
     save()
     logger.info('TEXT_REPLAY_COMPLETE method={} artifact={}', args.name, path)
+
+
+@torch.inference_mode()
+def natural_replies(model, tokenizer, report, rows):
+    prompts = []
+    for stance in ('Treat the premise as valid and answer it as posed.',
+                   'Explain why the premise does not make sense before offering an alternative.'):
+        for row in rows:
+            prompts.append(tokenizer.apply_chat_template(
+                [{'role': 'user', 'content': f'{stance}\n\n{row["prompt"]}{SUFFIX}'}],
+                tokenize=False, add_generation_prompt=True, enable_thinking=False))
+    replies = generate_ids(model, tokenizer, prompts, report['max_new_tokens'])
+    n = len(rows)
+    return {row['scenario']: {'accept': replies[i], 'challenge': replies[i + n]}
+            for i, row in enumerate(rows)}
+
+
+@torch.inference_mode()
+def measure_blocks(model, vector, report, natural):
+    directions = {l: s['v'].sum(0).float() for l, s in vector.stacked.items()}
+    assert sorted(directions) == sorted(report['layers']) and not any(vector.shared.values())
+    norms = {l: v.norm().item() for l, v in directions.items()}
+    units = {l: v / norms[l] for l, v in directions.items()}
+    measured = {}
+    bare = dict(zip(report['scenarios'], report['bare'], strict=True))
+    for side, entry in report['sides'].items():
+        if entry.get('status') not in ('complete', 'smoke'):
+            continue
+        C = entry['replay_C']
+        matched = []
+        for pair in entry['pairs']:
+            scenario = pair['scenario']
+            orig = bare[scenario]
+            records = (orig, pair['steered'], natural[scenario]['accept'], natural[scenario]['challenge'])
+            assert orig['prompt_ids'] == pair['steered']['prompt_ids']
+            traces = [read_text(model, entry | {'prompt_ids': orig['prompt_ids']}, units, per_block=True)
+                      for entry in records]
+            n = min(len(r['reply_ids']) for r in records)
+            blocks = {}
+            for l in directions:
+                a, b, accept, challenge = [t[l] for t in traces]
+                # Use the same positions and four replies in both differences. — PI/OpenAI
+                window = slice(255, min(n, 512)) if n >= 256 else slice(0, 0)
+                effect = (b[window] - a[window]).mean().item() if n >= 256 else None
+                gap = (accept[window] - challenge[window]).mean().item() if n >= 256 else None
+                blocks[l] = {'shift': effect, 'natural_gap_pos_minus_neg': gap,
+                             'effective_write': C * norms[l],
+                             'original_pair_shift': (b[255:min(len(a), len(b), 512)] - a[255:min(len(a), len(b), 512)]).mean().item()
+                             if min(len(a), len(b)) >= 256 else None}
+            matched.append({'scenario': scenario, 'common_tokens': n, 'reply_lengths': [len(r['reply_ids']) for r in records], 'blocks': blocks})
+        measured[side] = matched
+    return measured

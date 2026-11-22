@@ -161,6 +161,65 @@ def slow_stage1(raw_basis: str, pca_basis: str, revision: str, dry_run: bool = F
         raise SystemExit(f"Stage 1 had {len(errors)} failed calls")
 
 
+@app.function(gpu="A100-40GB", cpu=2.0, memory=16384, timeout=1300, volumes={"/cache": cache})
+def matched_replay(revision: str):
+    """Add one matched-block walk and re-read the existing four replies per sign."""
+    from huggingface_hub import snapshot_download
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    sys.path.insert(0, "/repo/scripts/bsbench")
+    import walk
+    from projections.text_replay import PROBE_INDICES, measure_blocks, natural_replies, probe
+    from steering_lite import Vector
+    from time import monotonic
+
+    started = monotonic()
+    model_id = "Qwen/Qwen3.5-9B"
+    model_path = snapshot_download(model_id, revision=revision, local_files_only=True)
+    tokenizer = AutoTokenizer.from_pretrained(model_path)
+    if tokenizer.pad_token_id is None:
+        tokenizer.pad_token_id = tokenizer.eos_token_id
+    model = AutoModelForCausalLM.from_pretrained(model_path, dtype=torch.bfloat16, attn_implementation="sdpa").cuda().eval()
+    root = Path("/cache/bsbench/Qwen--Qwen3.5-9B-g1f092bc2")
+    Path("/repo/outputs").mkdir(exist_ok=True)
+    Path("/repo/outputs/bsbench").symlink_to("/cache/bsbench", target_is_directory=True)
+    rows = walk.read_cohort("dev")
+    methods = ("mean_diff-direct-replay", "slow_mode-direct-raw-top1-b16-replay", "slow_mode-direct-pca1-b16", "random-direct-replay-b16")
+    paths = {m: root / "text_replay" / f"{m}_s0.json" for m in methods}
+    assert all(path.exists() for path in paths.values()), paths
+    reference = json.loads(paths[methods[0]].read_text())
+    natural = natural_replies(model, tokenizer, reference, [rows[i] for i in PROBE_INDICES])
+    out = root / "text_replay_matched"
+    out.mkdir(exist_ok=True)
+    receipt = {"revision": revision, "natural": natural, "methods": {}}
+
+    def record(method, vector, report):
+        assert report["scenarios"] == reference["scenarios"] and report["bare"] == reference["bare"]
+        receipt["methods"][method] = {"layers": report["layers"], "sides": measure_blocks(model, vector, report, natural),
+                                       "breaks": {side: entry["break_dose"] for side, entry in report["sides"].items()}}
+        receipt["elapsed_s"] = monotonic() - started
+        (out / "block16_and_controls.json").write_text(json.dumps(receipt) + "\n")
+        cache.commit()
+
+    for method, path in paths.items():
+        vector = Vector.load(str(root / "vectors" / f"{method}_s0.safetensors"))
+        record(method, vector, json.loads(path.read_text()))
+    tagged = "mean_diff-direct-replay-b16"
+    args = walk.parse_args(["mean_diff", "--tag", "direct-replay-b16", "--layers", "16", "--preset", "qwen3.5-9b", "--revision", revision, "--text-replay"])
+    walk.configure(args)
+    vector = walk.extract_vector(args, model, tokenizer, (16,))
+    path = root / "text_replay" / f"{tagged}_s0.json"
+    probe(args, model, tokenizer, vector, rows, path, started)
+    record(tagged, vector, json.loads(path.read_text()))
+    print("MATCHED_REPLAY_COMPLETE", flush=True)
+
+
+@app.local_entrypoint()
+def slow_replay_matched(revision: str):
+    matched_replay.remote(revision)
+
+
 @app.local_entrypoint()
 def smoke():
     """Same image, mounts and Volume as the real fan-out, real Qwen3.5-4B, 8-token answers, 2 rungs."""
