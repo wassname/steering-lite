@@ -25,9 +25,14 @@ def read(p):
     return json.loads(p.read_text())
 
 
-def prepare(src):
+def prepare(src, *, censored_rungs=None):
     from transformers import AutoTokenizer
-    data, receipt, checks = (read(src/f'{p}.json') for p in ('references','complete','checks'))
+    data, checks = (read(src/f'{p}.json') for p in ('references','checks'))
+    if censored_rungs is None:
+        rungs = read(src/'complete.json')['rungs']
+    else:
+        assert censored_rungs > 0 and not (src/'complete.json').exists()
+        rungs = censored_rungs
     assert checks['passed'] and data['revision']==long.REV and data['max_new_tokens']==512
     assert all(c['b']['passed'] and all(c['zero']) for c in checks['batches'])
     tok=AutoTokenizer.from_pretrained(data['model'],revision=long.REV,local_files_only=True)
@@ -40,7 +45,7 @@ def prepare(src):
         return h
 
     files=sorted(src.glob('grid-*.json'))
-    assert len(files)==receipt['rungs'] and len(data['rows'])==20
+    assert len(files)==rungs and len(data['rows'])==20
     for idx,p in enumerate(files):
         assert p.stem==f'grid-{idx:02d}'
         for c in read(p):
@@ -66,7 +71,7 @@ def prepare(src):
     assert set(cases)=={(m,s) for m in LABELS for s in (-1,1)}
     for (m,s),cs in cases.items():
         g=data['grids'][f'{m}:{s}']
-        assert [c['dose'] for c in cs][:len(g)]==g
+        assert [c['dose'] for c in cs][:len(g)]==g[:rungs]
         assert all('break_dose' not in c or (c['flagged'] and i>0 and cs[i-1]['flagged'] and c['break_dose']==cs[i-1]['dose'])
                    for i,c in enumerate(cs))
     return data,cases,requests
@@ -184,8 +189,9 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('src',type=Path)
     ap.add_argument('--rate',action='store_true')
+    ap.add_argument('--censored-rungs', type=int, help='Score a verified, interrupted prefix, with no completion receipt')
     args=ap.parse_args()
-    data,cases,requests=prepare(args.src)
+    data,cases,requests=prepare(args.src,censored_rungs=args.censored_rungs)
     print('Required unique Jev requests',len(requests),flush=True)
     if not args.rate:
         return

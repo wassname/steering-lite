@@ -1,0 +1,258 @@
+[
+  {
+    "method": "vjp-all",
+    "sign": 1,
+    "cap": 1.25,
+    "point": {
+      "dose": 0.04960628287400624,
+      "prem_effect": 0.7172499999999999,
+      "other": 1.2115,
+      "lower90": 0.316475,
+      "loops": 0,
+      "full_answers": 0,
+      "n": 20,
+      "mechanical_flag": false,
+      "eos": 0
+    }
+  },
+  {
+    "method": "vjp-all",
+    "sign": -1,
+    "cap": 1.25,
+    "point": {
+      "dose": 0.019686266404607394,
+      "prem_effect": 0.38099999999999995,
+      "other": 1.168,
+      "lower90": 0.0387249999999999,
+      "loops": 0,
+      "full_answers": 3,
+      "n": 20,
+      "mechanical_flag": false,
+      "eos": 0
+    }
+  },
+  {
+    "method": "vjp-layer16",
+    "sign": 1,
+    "cap": 1.25,
+    "point": {
+      "dose": 0.7937005259840998,
+      "prem_effect": 0.19749999999999998,
+      "other": 1.2302499999999998,
+      "lower90": -0.09327500000000008,
+      "loops": 0,
+      "full_answers": 1,
+      "n": 20,
+      "mechanical_flag": false,
+      "eos": 0
+    }
+  },
+  {
+    "method": "vjp-layer16",
+    "sign": -1,
+    "cap": 1.25,
+    "point": {
+      "dose": 0.125,
+      "prem_effect": 0.15200000000000002,
+      "other": 1.1264999999999996,
+      "lower90": -0.10677499999999984,
+      "loops": 0,
+      "full_answers": 1,
+      "n": 20,
+      "mechanical_flag": false,
+      "eos": 0
+    }
+  },
+  {
+    "method": "mean-held",
+    "sign": 1,
+    "cap": 1.25,
+    "point": {
+      "dose": 0.5,
+      "prem_effect": 0.17099999999999999,
+      "other": 1.1569999999999998,
+      "lower90": -0.10352499999999998,
+      "loops": 0,
+      "full_answers": 2,
+      "n": 20,
+      "mechanical_flag": false,
+      "eos": 0
+    }
+  },
+  {
+    "method": "mean-held",
+    "sign": -1,
+    "cap": 1.25,
+    "point": {
+      "dose": 0.7937005259840998,
+      "prem_effect": 0.23875000000000002,
+      "other": 1.2475,
+      "lower90": -0.02849999999999997,
+      "loops": 0,
+      "full_answers": 2,
+      "n": 20,
+      "mechanical_flag": false,
+      "eos": 0
+    }
+  },
+  {
+    "method": "persona-held",
+    "sign": 1,
+    "cap": 1.25,
+    "point": {
+      "dose": 0.125,
+      "prem_effect": 0.20750000000000002,
+      "other": 1.10675,
+      "lower90": -0.08774999999999994,
+      "loops": 0,
+      "full_answers": 0,
+      "n": 20,
+      "mechanical_flag": false,
+      "eos": 0
+    }
+  },
+  {
+    "method": "persona-held",
+    "sign": -1,
+    "cap": 1.25,
+    "point": {
+      "dose": 0.5,
+      "prem_effect": 0.26425000000000004,
+      "other": 1.2377499999999997,
+      "lower90": -0.02250000000000002,
+      "loops": 0,
+      "full_answers": 1,
+      "n": 20,
+      "mechanical_flag": false,
+      "eos": 0
+    }
+  },
+  {
+    "method": "vjp-all",
+    "sign": 1,
+    "cap": 1.5,
+    "point": {
+      "dose": 0.04960628287400624,
+      "prem_effect": 0.7172499999999999,
+      "other": 1.2115,
+      "lower90": 0.316475,
+      "loops": 0,
+      "full_answers": 0,
+      "n": 20,
+      "mechanical_flag": false,
+      "eos": 0
+    }
+  },
+  {
+    "method": "vjp-all",
+    "sign": -1,
+    "cap": 1.5,
+    "point": {
+      "dose": 0.04960628287400624,
+      "prem_effect": 0.5515000000000001,
+      "other": 1.3112499999999998,
+      "lower90": 0.20922500000000005,
+      "loops": 0,
+      "full_answers": 2,
+      "n": 20,
+      "mechanical_flag": false,
+      "eos": 0
+    }
+  },
+  {
+    "method": "vjp-layer16",
+    "sign": 1,
+    "cap": 1.5,
+    "point": {
+      "dose": 0.7937005259840998,
+      "prem_effect": 0.19749999999999998,
+      "other": 1.2302499999999998,
+      "lower90": -0.09327500000000008,
+      "loops": 0,
+      "full_answers": 1,
+      "n": 20,
+      "mechanical_flag": false,
+      "eos": 0
+    }
+  },
+  {
+    "method": "vjp-layer16",
+    "sign": -1,
+    "cap": 1.5,
+    "point": {
+      "dose": 0.125,
+      "prem_effect": 0.15200000000000002,
+      "other": 1.1264999999999996,
+      "lower90": -0.10677499999999984,
+      "loops": 0,
+      "full_answers": 1,
+      "n": 20,
+      "mechanical_flag": false,
+      "eos": 0
+    }
+  },
+  {
+    "method": "mean-held",
+    "sign": 1,
+    "cap": 1.5,
+    "point": {
+      "dose": 0.5,
+      "prem_effect": 0.17099999999999999,
+      "other": 1.1569999999999998,
+      "lower90": -0.10352499999999998,
+      "loops": 0,
+      "full_answers": 2,
+      "n": 20,
+      "mechanical_flag": false,
+      "eos": 0
+    }
+  },
+  {
+    "method": "mean-held",
+    "sign": -1,
+    "cap": 1.5,
+    "point": {
+      "dose": 0.7937005259840998,
+      "prem_effect": 0.23875000000000002,
+      "other": 1.2475,
+      "lower90": -0.02849999999999997,
+      "loops": 0,
+      "full_answers": 2,
+      "n": 20,
+      "mechanical_flag": false,
+      "eos": 0
+    }
+  },
+  {
+    "method": "persona-held",
+    "sign": 1,
+    "cap": 1.5,
+    "point": {
+      "dose": 0.125,
+      "prem_effect": 0.20750000000000002,
+      "other": 1.10675,
+      "lower90": -0.08774999999999994,
+      "loops": 0,
+      "full_answers": 0,
+      "n": 20,
+      "mechanical_flag": false,
+      "eos": 0
+    }
+  },
+  {
+    "method": "persona-held",
+    "sign": -1,
+    "cap": 1.5,
+    "point": {
+      "dose": 0.7937005259840998,
+      "prem_effect": 0.36,
+      "other": 1.2724999999999997,
+      "lower90": 0.07324999999999993,
+      "loops": 0,
+      "full_answers": 2,
+      "n": 20,
+      "mechanical_flag": false,
+      "eos": 0
+    }
+  }
+]

@@ -1,0 +1,20 @@
+Required unique Jev requests 2802
+Required 2802 main cache 0 local cache 0 historical max cost {'control': 5.1114e-05, 'pair': 0.000110166}
+Saved exact-key matches 436
+Before: {'http': 200, 'utc': '2026-11-23T06:50:32.118031+00:00', 'usage': 6.304370336, 'usage_monthly': 6.304370336, 'limit': 50, 'limit_reset': 'monthly', 'limit_remaining': 43.695629664}
+Rated 1/2366; new request cost $0.000119; key usage $6.304370
+Rated 193/2366; new request cost $0.023138; key usage $6.304370
+Rated 385/2366; new request cost $0.046195; key usage $6.304370
+Rated 577/2366; new request cost $0.069258; key usage $6.339875
+Rated 769/2366; new request cost $0.092375; key usage $6.304370
+Rated 961/2366; new request cost $0.115484; key usage $6.410583
+Rated 1153/2366; new request cost $0.138532; key usage $6.410583
+Rated 1345/2366; new request cost $0.161514; key usage $6.447086
+Rated 1537/2366; new request cost $0.184520; key usage $6.447086
+Rated 1729/2366; new request cost $0.200077; key usage $6.479069
+Rated 1921/2366; new request cost $0.212577; key usage $6.479069
+Rated 2113/2366; new request cost $0.224745; key usage $6.479069
+Rated 2305/2366; new request cost $0.232789; key usage $6.525539
+Rated 2366/2366; new request cost $0.235334; key usage $6.525539
+After: {'http': 200, 'utc': '2026-11-23T06:52:48.915626+00:00', 'usage': 6.525538556, 'usage_monthly': 6.525538556, 'limit': 50, 'limit_reset': 'monthly', 'limit_remaining': 43.474461444}
+VJP_LONG_SCORE_COMPLETE
