@@ -1,0 +1,2 @@
+8479f3c544697acb2ac437c91206952f2c852a355d1aeb0e253cb7a6cd995cca  outputs/20261122_slow_modes/direct-training/dose-sweep-all/dose_sweep_main.png
+62217e798839703f90cf780a040d727137b5dc8e74417bfb944216f8ac7df301  /workspace/2026/slow-modes/docs/figures/dose_sweep_main.png

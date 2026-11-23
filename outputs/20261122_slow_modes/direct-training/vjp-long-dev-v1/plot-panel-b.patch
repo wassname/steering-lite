@@ -1,0 +1,109 @@
+--- a/scripts/scratch/plot_dose_sweep_all_methods.py
++++ b/scripts/scratch/plot_dose_sweep_all_methods.py
+@@ -509,7 +509,23 @@
+ )
+ 
+ 
+-def plot_main(curves, marks, *, output_dir, show_title=True):
++def load_long_vjp(curves, marks):
++    path = TRAIN / 'vjp-long-dev-v1/stability.json'
++    rows = json.loads(path.read_text())
++    chosen = [r for r in rows if r['method'] in ('vjp-all','vjp-layer16')]
++    assert len(chosen) == 4
++    for r in chosen:
++        m, s = r['method'], r['side']
++        assert (m,s) not in curves['long']
++        curve = [Dose(p['dose'],p['prem_effect'],p['other']) for p in r['curve']]
++        assert len(curve) >= 15 and curve[-1].c == r['window']['last_tested']
++        curves['long'][m,s] = curve
++        t = r['window']['jev_loop_threshold']
++        marks['long',m,s] = (None if t is None or r['window']['break_status']=='right censored'
++                              else Mark(t['dose'],'loop',f"{t['loops']}/20 Jev loops"))
++
++
++def plot_main(curves, marks, *, output_dir, show_title=True, vjp_long=False):
+     plt.rcParams.update({'font.family': 'DejaVu Sans', 'text.color': '#202832', 'svg.fonttype': 'none'})
+     fig, axes = plt.subplots(1, 3, figsize=(15, 7.15))
+     fig.subplots_adjust(left=.062, right=.974, bottom=.165, top=.73, wspace=.12)
+@@ -519,12 +535,24 @@
+                                ha='center', va='top', fontsize=25, weight='bold'))
+     labels += [fig.text(.5, .078, 'Signed change in premise acceptance', ha='center', fontsize=19),
+                fig.text(.5, .028, '○ first dose with loops', ha='center', fontsize=16)]
++    if vjp_long:
++        labels.append(fig.text(.82,.028,'* no loop mark on at least one side',ha='center',fontsize=11))
+     axes[0].set_ylabel('Other change', fontsize=19)
+-    for ax, (protocol, title, persona, mean, random), positions in zip(
+-            axes, MAIN_PANELS, MAIN_LABEL_POSITIONS, strict=True):
++    for panel, (ax, (protocol, title, persona, mean, random), positions) in enumerate(zip(
++            axes, MAIN_PANELS, MAIN_LABEL_POSITIONS, strict=True)):
+         methods = {'random': random, 'mean': mean, 'persona': persona}
+         if protocol == 'short':
+             methods['vjp'] = 'vjp_resid'
++        colors, captions = MAIN_COLORS.copy(), MAIN_LABELS.copy()
++        positions = positions.copy()
++        if vjp_long and panel == 1:
++            methods.update({'vjp':'vjp-all','vjp16':'vjp-layer16'})
++            colors['vjp16'] = '#176b60'
++            captions.update({'vjp':'VJP-resid · 19 layers','vjp16':'VJP-resid · layer 16'})
++            for k, method in (('vjp','vjp-all'),('vjp16','vjp-layer16')):
++                if any(marks['long',method,sign] is None for sign in SIDES):
++                    captions[k] += '*'
++            positions.update({'vjp':(-3.77, .30, 'left'), 'vjp16':(-3.77, .62, 'left')})
+         assert len(methods) == len(positions)
+         ax.set(xlim=(-4, 4), ylim=(4.05, -.05), yticks=range(5), xticks=[-4, -2, 0, 2, 4],
+                xticklabels=['−4', '−2', '0', '+2', '+4'])
+@@ -543,7 +571,7 @@
+         labels.append(ax.text(3.87, CAP - .055, '1.5 limit\nScore: on\nor above', ha='right',
+                               va='bottom', fontsize=14, color='#4b545e', linespacing=1.08))
+         for key, method in methods.items():
+-            color = MAIN_COLORS[key]
++            color = colors[key]
+             for side in SIDES:
+                 sign = 1 if side == '+C' else -1
+                 curve = curves[protocol][method, side]
+@@ -552,7 +580,7 @@
+                 # The one-seed random control is shown as a pale strip, not an interval.
+                 ax.plot(x, y, color=color, linestyle='-', lw=5.4 if key == 'random' else 2.55,
+                         solid_capstyle='round', solid_joinstyle='round',
+-                        zorder={'random': 2.2, 'mean': 3, 'vjp': 3.3, 'persona': 3.5}[key],
++                        zorder={'random': 2.2, 'mean': 3, 'vjp': 3.3, 'vjp16': 3.2, 'persona': 3.5}[key],
+                         gid=f'main-{protocol}-{method}-{side}')
+                 mark = marks[protocol, method, side]
+                 if mark and mark.kind == 'loop':
+@@ -561,7 +589,7 @@
+                                edgecolors='#747d86' if key == 'random' else color,
+                                linewidths=1.65, zorder=5, clip_on=False)
+             x, y, align = positions[key]
+-            labels.append(ax.text(x, y, MAIN_LABELS[key], ha=align, va='center',
++            labels.append(ax.text(x, y, captions[key], ha=align, va='center',
+                                   color='#4e5863' if key == 'random' else color, fontsize=14 if key == 'persona' else 15,
+                                   linespacing=1.02, weight='bold' if key == 'vjp' else 'normal', zorder=6))
+     fig.canvas.draw()
+@@ -572,8 +600,9 @@
+         assert not a.get_window_extent(renderer).overlaps(b.get_window_extent(renderer)), (a.get_text(), b.get_text())
+     # Trim only the top so the panels and labels keep their size and spacing.
+     crop = None if show_title else Bbox.from_extents(0, 0, fig.get_figwidth(), bounds.y1 + .15)
+-    for ext in ('png', 'svg'):
+-        fig.savefig(output_dir / f'dose_sweep_main.{ext}', dpi=132, bbox_inches=crop)
++    stem = ('dose_sweep_main_with_vjp_long' if show_title else 'dose_sweep_main_v2') if vjp_long else 'dose_sweep_main'
++    for ext in (('png',) if vjp_long else ('png','svg')):
++        fig.savefig(output_dir / f'{stem}.{ext}', dpi=132, bbox_inches=crop)
+     plt.close(fig)
+ 
+ 
+@@ -662,8 +691,15 @@
+     mode.add_argument('--main', action='store_true', help='render the three-panel figure and caption instead')
+     mode.add_argument('--main-no-title', type=Path, metavar='DIR',
+                       help='render only the title-free three-panel PNG and SVG to DIR')
++    parser.add_argument('--vjp-long-v1', action='store_true', help='add the two new held VJP curves to panel B only')
+     args = parser.parse_args()
+     curves, marks, arrays, records, ref, old_long, inputs = load()
++    if args.vjp_long_v1:
++        assert args.main or args.main_no_title is not None
++        load_long_vjp(curves, marks)
++        plot_main(curves, marks, output_dir=args.main_no_title or OUT,
++                  show_title=args.main_no_title is None, vjp_long=True)
++        return
+     if args.main_no_title is not None:
+         args.main_no_title.mkdir(parents=True, exist_ok=True)
+         plot_main(curves, marks, output_dir=args.main_no_title, show_title=False)
