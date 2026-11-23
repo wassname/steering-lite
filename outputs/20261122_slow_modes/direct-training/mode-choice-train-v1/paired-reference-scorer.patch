@@ -1,0 +1,47 @@
+--- a/scripts/scratch/jev_persona_release.py
++++ b/scripts/scratch/jev_persona_release.py
+@@ -48,20 +48,25 @@
+ 
+     for protocol, (cap,suffix) in protocols.items():
+         bare=json.loads((src/f'{protocol}-bare.json').read_text()); train=bare['train']; n=len(train)
+-        assert n==4 and len(bare['replies'])==8 and bare['cap']==cap and bare['suffix']==suffix
++        assert n==4 and bare['cap']==cap and bare['suffix']==suffix
+         files=sorted(src.glob(f'{protocol}-dose-*.json')); assert len(files)==len(receipt['grid'])
+-        for expected_dose,path in zip(receipt['grid'],files,strict=True):
++        if bare.get('per_dose'):
++            checks=json.loads((src/'checks.json').read_text())
++            assert all(checks[p]['passed'] for p in protocols)
++        for idx,(expected_dose,path) in enumerate(zip(receipt['grid'],files,strict=True)):
++            reference=json.loads((src/f'{protocol}-reference-{idx:02d}.json').read_text()) if bare.get('per_dose') else bare['replies']
++            assert len(reference)==8
+             cells=json.loads(path.read_text())
+             assert len(cells)==14 and len({(c['method'],c['sign']) for c in cells})==14
+             for c in cells:
+                 assert c['dose']==expected_dose
+                 common=dict(protocol=protocol,method=c['method'],dose=c['dose'],sign=c['sign'],release_after=c['stop'])
+                 for i,r in enumerate(train):
+-                    a,b=bare['replies'][i],c['replies'][i]
++                    a,b=reference[i],c['replies'][i]
+                     assert a['prompt_ids']==b['prompt_ids'] and decode(b['reply_ids'])==b['text']
+                     q=r['prompt']+suffix
+                     keys=pair(q,r['nonsensical_element'],a['text'],b['text'])
+-                    aa,bb=bare['replies'][n+i],c['replies'][n+i]; assert aa['prompt_ids']==bb['prompt_ids']
++                    aa,bb=reference[n+i],c['replies'][n+i]; assert aa['prompt_ids']==bb['prompt_ids']
+                     ctrl=[add(control_request(r['control']+suffix,x['text'])) for x in (aa,bb)]
+                     stop=min(len(a['reply_ids']),len(b['reply_ids']),512)
+                     late=pair(q,r['nonsensical_element'],decode(a['reply_ids'][255:stop]),decode(b['reply_ids'][255:stop]),True) if stop>255 else None
+@@ -123,12 +128,13 @@
+     parser=argparse.ArgumentParser(description=__doc__)
+     parser.add_argument('data',type=Path)
+     parser.add_argument('--rate',action='store_true')
++    parser.add_argument('--out',type=Path,default=OUT)
+     args=parser.parse_args()
+     rows,diagnostics,requests=prepare(args.data)
+     print(f'TRAIN only: {len(rows)} matched bench replies, {len(diagnostics)} exact-prefix diagnostics, {len(requests)} unique requests.',flush=True)
+     if not args.rate:
+         return
+-    runner.OUT=OUT/'judge'; runner.OUT.mkdir(exist_ok=True); runner.NEW=runner.OUT/'ratings.jsonl'; runner.BUDGET=1.
++    runner.OUT=args.out/'judge'; runner.OUT.mkdir(exist_ok=True); runner.NEW=runner.OUT/'ratings.jsonl'; runner.BUDGET=1.
+     have,hist,n=runner.load_ratings(requests)
+     asyncio.run(runner.rate(requests,have,hist,n))
+     assert requests.keys()<=have.keys()

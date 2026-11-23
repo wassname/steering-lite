@@ -98,4 +98,8 @@ Both hooks saw the same 96-row layout, the same left-padded prompts, and the fir
 
 [Proposed pad-write diff](pad_write_fix.patch) (applies after `runner-revised-gate.patch`); [complete runnable patch against the unmodified branch](runner-pad-fixed.patch). The mask selects the untouched residual at padding after BF16 addition; cached decode writes only the current non-pad token. Earlier users of the faulty hook include the original and curve TRAIN slow-mode screens, the block-16 long-stability sweep, and the persona-release TRAIN and short/long dev runs. No earlier results or production Python paths are changed. [Upstream singleton mask note](upstream_gdn_mask_note.md) is local only; the singleton gate is retired and Transformers is unchanged.
 
+### Fixed-hook Stage 1 gate
+
+**Both protocols passed.** With all seven methods × both signs × eight prompts plus eight tagged zeroes and eight bare replies in each batch, gate (b) checked all prefill positions and the first cached decode at each of the 19 hooked blocks. Every real targeted residual matched the exact BF16 addition for its own vector and sign; off-target and pad positions had zero bitwise errors. The selected coordinate reads also had their intended signs. Gate (c) matched **8/8 short and 8/8 long** tagged-zero outputs to their in-batch bare duplicates, token-for-token through EOS or the cap. Peak GPU allocation was 21.57 GiB short and 23.46 GiB long. [Gate receipt](checks-pad-fixed.json). The sweep now underway uses matched bare replies from **each actual dose batch**, not the archive or singleton. Prior logit and routing stop records above refer only to the earlier attempts.
+
 -- PI/OpenAI
