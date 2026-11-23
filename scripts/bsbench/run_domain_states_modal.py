@@ -56,6 +56,29 @@ def collect(prompts: str, out: str, stage: str) -> dict:
     return reports
 
 
+@app.function(gpu="A100-40GB", cpu=2.0, memory=16384, timeout=1050, volumes={str(MOUNT): cache})
+def collect_natural_pilot(prompts: str, out: str):
+    import torch
+
+    from projections.domain_states import collect_stage, load_model, load_natural_prompts
+
+    raw = volume_path(prompts).read_bytes()
+    inventory = load_natural_prompts(raw, 100)
+    output = volume_path(out)
+    assert not (output / 'natural').exists(), output
+    torch.set_num_threads(2)
+    model, tokenizer = load_model()
+    report = collect_stage(model, tokenizer, inventory, raw, output, 'natural', cap=256)
+    cache.commit()
+    print(f'NATURAL_PILOT_COMMITTED {json.dumps(report)}', flush=True)
+
+
+@app.local_entrypoint()
+def natural_pilot(prompts: str, out: str):
+    assert cache.listdir(prompts), prompts
+    collect_natural_pilot.remote(prompts, out)
+
+
 @app.function(gpu="A100-40GB", cpu=2.0, memory=16384, timeout=2500, volumes={str(MOUNT): cache})
 def screen(basis: str, out: str, rank: int):
     from projections.domain_states import MODEL, REVISION, load_model

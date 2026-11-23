@@ -47,6 +47,14 @@ def load_prompts(raw: bytes) -> list[dict]:
     return prompts
 
 
+def load_natural_prompts(raw: bytes, expected_count: int) -> list[dict]:
+    rows = [json.loads(line) for line in raw.splitlines()]
+    assert len(rows) == len({r['id'] for r in rows}) == len({r['user'] for r in rows}) == expected_count
+    assert all(r.keys() == {'kind', 'id', 'user'} and r['kind'] == 'falseqa' and
+               r['id'].startswith('falseqa-train-') and r['user'].strip() for r in rows)
+    return rows
+
+
 def load_model():
     from huggingface_hub import snapshot_download
 
