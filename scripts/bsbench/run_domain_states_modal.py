@@ -191,6 +191,35 @@ def release_train(basis: str, mean: str, random: str, out: str):
     persona_release_train.remote(basis, mean, random, out)
 
 
+@app.function(gpu="A100-40GB", cpu=2.0, memory=16384, timeout=4800, volumes={str(MOUNT): cache})
+def persona_release_dev(inventory: str, out: str, protocol: str):
+    from hashlib import file_digest
+    from projections.domain_states import load_model
+    from projections.persona_release import load_inputs
+    from projections.persona_release_dev import run_dev
+    from walk import read_cohort, read_controls
+
+    spec=json.loads(volume_path(inventory).read_text())
+    rows=[r | {'control':t['prompt']} for r,t in zip(read_cohort('dev'),read_controls('dev'),strict=True) if r['scenario']==t['scenario']]
+    assert len(rows)==20 and spec['scenarios']==[r['scenario'] for r in rows]
+    paths=[]
+    for item in spec['vectors']:
+        path=volume_path(item['path'])
+        with path.open('rb') as f:
+            assert file_digest(f,'sha256').hexdigest()==item['sha256'],path
+        paths.append(path)
+    dirs,_=load_inputs(*paths)
+    model, tokenizer=load_model()
+    run_dev(model,tokenizer,rows,dirs,spec[protocol],protocol,volume_path(out),cache.commit)
+    print(f'PERSONA_RELEASE_DEV_COMPLETE {protocol} {out}',flush=True)
+
+
+@app.local_entrypoint()
+def release_dev(inventory: str, out: str, protocol: str):
+    assert protocol in ('short','long') and cache.listdir(inventory)
+    persona_release_dev.with_options(timeout={'short':3000,'long':4800}[protocol]).remote(inventory,out,protocol)
+
+
 @app.function(gpu="A100-40GB", cpu=2.0, memory=16384, timeout=900, volumes={str(MOUNT): cache})
 def train_curve(basis: str, calibration: str, out: str, subset: bool, shortlist: list[int] | None):
     from projections.domain_states import MODEL, REVISION, load_model

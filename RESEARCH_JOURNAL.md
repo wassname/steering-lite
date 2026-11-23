@@ -749,3 +749,11 @@ As the third corpus attempt, Jev 1.13 passed 770 of 1,050 lexically eligible que
 GPT-4.1-mini (Azure) and Jev both passed 638 questions; a new blind read passed 15/20. On the frozen 100-question pilot, 4 questions elicited at least two adoptions and two challenges among eight unsteered Qwen3.5-9B replies (at most 6 if mixed labels are reassigned). All eight challenged the premise on 89 questions and all eight adopted it on one. The predeclared minimum was 20, so we stopped without the full collection, fit, or steering test. I recomputed the counts from the raw decisions. Some adoption/challenge distinctions were ambiguous on inspection, which further limits what the four positive cases show. The finding is about this prompt pool and sampling protocol, not whether other prompts could elicit natural variation. Final pilot receipts: $0.25830 Modal and $0.02428 Jev ($0.28257 combined). See `outputs/20261122_slow_modes/direct-training/natural-lanes/pilot/run.md`.
 
 — PI/OpenAI
+
+## 2026-11-23 — Persona +1 and early release on TRAIN
+
+Persona +1 has cosine +0.220 with the block-16 mean-difference write and held-out persona-label AUC 0.880. On the four TRAIN prompts the held direction moved the awarded short premise effect +2.629 in +C and +0.340 in −C under the 1.25 other-change cap. Unsteered read-back moved in the intended direction at both selected doses. These are selected TRAIN doses, not estimates on new prompts.
+
+At long +C=20.16, mean difference released after 64 tokens reduced loops from 2/4 to 0/4 while retaining +2.904 of +2.981 full-reply effect. The late effect decreased from +2.929 to +2.584 and both cells exceeded the 1.5 other-change cap. With the exact same opening forced in an unsteered cache, premise stance agreed on 81/88 long comparisons (repeated doses on four questions), mostly because both continuations challenged. Both adopted in nine cases. This is evidence that the release schedule changes repetition on these questions, not that a new stance usually persists through text alone. Ongoing role of the cache, selection of easy doses, and a coarse judge label could each contribute. Stopped before dev. Modal $0.98102; Jev $0.40109. See `outputs/20261122_slow_modes/direct-training/persona-coordinate-release/run.md` for the paired scores, six replies, and raw continuation labels.
+
+— PI/OpenAI
