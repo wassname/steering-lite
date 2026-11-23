@@ -75,19 +75,26 @@ def load_basis(path: Path, model_id: str, revision: str, rank: int = RANK) -> tu
 
 
 @contextmanager
-def per_example_write(block, rows: Float[Tensor, "b d"], coefficients: list[float]):
-    """Apply the scalar MeanDiff kernel per row, at every prefill/decode position."""
+def per_example_write(block, rows: Float[Tensor, "b d"], coefficients: list[float], until=None):
+    """Apply the scalar MeanDiff kernel; optional per-row stops count emitted tokens."""
     delta = None
+    emit = 0
+    stop = None if until is None else torch.tensor(until, device=rows.device)
 
     def apply(_module, _args, output):
-        nonlocal delta
+        nonlocal delta, emit
+        emit += 1
         residual = output[0] if isinstance(output, tuple) else output
         if residual.ndim != 3 or (residual.shape[0], residual.shape[-1]) != rows.shape:
             raise ValueError(f"Residual {tuple(residual.shape)} does not match batch writes {tuple(rows.shape)}")
         if delta is None:
             # Match MeanDiff.apply: cast each unit row before multiplying by the Python scalar.
             delta = torch.stack([c * row for c, row in zip(coefficients, rows.to(residual), strict=True)])
+        if stop is not None:
+            assert emit == 1 or residual.shape[1] == 1, 'Release requires cached token-by-token decode'
         steered = residual + delta[:, None, :]
+        if stop is not None:
+            steered = torch.where((emit <= stop)[:, None, None], steered, residual)
         return (steered,) + output[1:] if isinstance(output, tuple) else steered
 
     handle = block.register_forward_hook(apply)
@@ -124,8 +131,9 @@ class BatchGenerator:
         self.generated_rows = 0
 
     @torch.inference_mode()
-    def __call__(self, jobs: list[tuple[int, int, float]]) -> list[dict]:
+    def __call__(self, jobs: list[tuple[int, int, float]], release_after: list[int] | None = None) -> list[dict]:
         """Jobs are (prompt index, signed one-based mode ID, positive dose); use 0/0 for bare."""
+        assert release_after is None or len(release_after) == len(jobs)
         replies = []
         for start in range(0, len(jobs), self.batch_size):
             group = jobs[start : start + self.batch_size]
@@ -136,7 +144,8 @@ class BatchGenerator:
                 rows = self.rows[[abs(mode) - 1 if mode else 0 for mode in modes]]
                 coefficients = [dose if mode > 0 else -dose if mode < 0 else 0.0
                                 for mode, dose in zip(modes, doses, strict=True)]
-                context = per_example_write(self.block, rows, coefficients)
+                stop = None if release_after is None else release_after[start:start+len(group)]
+                context = per_example_write(self.block, rows, coefficients, stop)
             with context:
                 ids = self.model.generate(**batch, max_new_tokens=self.limit, do_sample=False,
                                           num_beams=1, num_return_sequences=1, use_cache=True,

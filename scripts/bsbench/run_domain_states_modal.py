@@ -171,6 +171,26 @@ def stability_heldout(manifest: str, out: str, timeout_seconds: int, batch_size:
     long_stability.with_options(timeout=timeout_seconds).remote(specs, out, batch_size)
 
 
+@app.function(gpu="A100-40GB", cpu=2.0, memory=16384, timeout=1800, volumes={str(MOUNT): cache})
+def persona_release_train(basis: str, mean: str, random: str, out: str):
+    from projections.domain_states import load_model
+    from projections.persona_release import load_inputs, run_train
+    from slow_mode_screen import read_train
+
+    train, _ = read_train(Path('/repo/data/bsbench/slow_mode_train_v1.jsonl'))
+    dirs, read = load_inputs(*(volume_path(p) for p in (basis, mean, random)))
+    model, tokenizer = load_model()
+    run_train(model, tokenizer, train, dirs, read, volume_path(out), cache.commit)
+    print(f'PERSONA_RELEASE_TRAIN_COMPLETE {out}', flush=True)
+
+
+@app.local_entrypoint()
+def release_train(basis: str, mean: str, random: str, out: str):
+    for path in (basis, mean, random):
+        assert cache.listdir(path), path
+    persona_release_train.remote(basis, mean, random, out)
+
+
 @app.function(gpu="A100-40GB", cpu=2.0, memory=16384, timeout=900, volumes={str(MOUNT): cache})
 def train_curve(basis: str, calibration: str, out: str, subset: bool, shortlist: list[int] | None):
     from projections.domain_states import MODEL, REVISION, load_model
