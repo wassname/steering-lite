@@ -734,4 +734,12 @@ The frozen Rule 2 top-one and top-three choices produced +C effects of +0.339 an
 
 On a separate Qwen3.5-4B task-kind experiment, Jev 1.13 with the unchanged rubric reproduced the direction of both Task K contrasts. Moral vs code on mode 0: +2.411 (GPT-4.1-mini: +2.554), exact two-sided p=0.000932. Maths vs pooled moral/chat on mode 1: +1.813 (first judge: +1.125), p=0.00000952. This is independent judging of the same replies, not replication on new prompts. All per-kind agreements and exact counts are in `outputs/20261122_slow_modes/direct-training/jev-on-task/run.md`; I independently enumerated the exact tests and recomputed agreement from the joined labels.
 
+Final Modal export through 02:00 UTC: stage 1 $4.29410, stages 2–3 $9.31593 (including $2.04518 for the two 3a runs). Stage 2–3 judging cost $1.76791. Per-app costs: `outputs/20261122_slow_modes/direct-training/modal-subtotals-final.json`.
+
+— PI/OpenAI
+
+## 2026-11-23 — FalseQA screen passes 770 questions, not 770 verified premises
+
+As the third corpus attempt, Jev 1.13 passed 770 of 1,050 lexically eligible questions, failed 280 and abstained on none. On 20 random questions read before seeing the scores, I passed 9 and Jev passed 15. The six extra passes include hypotheticals and ambiguous questions. That lowers my confidence in the precision of the automatic screen, not in the possibility that it yields 300 usable prompts. This hand read is not a gold standard. We stopped before reply generation; the next decision is whether to tighten or verify the filter. Per-request charges were $0.02181, with no GPU use. See `outputs/20261122_slow_modes/direct-training/natural-lanes/step0/run.md` and the [natural-lanes plan](slop/plans/20261123_natural_lanes_method.md).
+
 — PI/OpenAI
