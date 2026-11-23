@@ -1,0 +1,26 @@
+[
+  {
+    "object_id": "ap-ndqIc4zoOkLmqvFha7hmV1",
+    "description": "steering-lite-domain-states",
+    "environment": "main",
+    "interval_start": "2026-11-23T00:00:00",
+    "resource": "A100-40GB",
+    "cost": "0.04549982"
+  },
+  {
+    "object_id": "ap-ndqIc4zoOkLmqvFha7hmV1",
+    "description": "steering-lite-domain-states",
+    "environment": "main",
+    "interval_start": "2026-11-23T00:00:00",
+    "resource": "CPU",
+    "cost": "0.00204966"
+  },
+  {
+    "object_id": "ap-ndqIc4zoOkLmqvFha7hmV1",
+    "description": "steering-lite-domain-states",
+    "environment": "main",
+    "interval_start": "2026-11-23T00:00:00",
+    "resource": "Memory",
+    "cost": "0.00277332"
+  }
+]

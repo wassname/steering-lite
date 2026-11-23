@@ -1,0 +1,454 @@
+diff --git a/scripts/bsbench/projections/persona_release.py b/scripts/bsbench/projections/persona_release.py
+index 6d5c8a9..dbd32e6 100644
+--- a/scripts/bsbench/projections/persona_release.py
++++ b/scripts/bsbench/projections/persona_release.py
+@@ -1,11 +1,13 @@
+ """TRAIN-only paired held/release curves with exact-prefix clean-cache controls. — PI/OpenAI"""
+-from hashlib import sha256
++from hashlib import file_digest, sha256
++import json
+ from pathlib import Path
+ from time import monotonic
+ 
+ import torch
+ from loguru import logger
+ from safetensors import safe_open
++from safetensors.torch import load_file
+ 
+ from data import GEN
+ from slow_mode_screen import BatchGenerator
+@@ -56,27 +58,235 @@ def load_inputs(basis, mean, random):
+     return torch.stack(dirs), read
+ 
+ 
+-def run_train(model, tokenizer, train, dirs, read, out: Path, checkpoint, *, grid=GRID, protocols=None):
++def load_mode_choice(directory, train, train_sha, model, revision):
++    manifest = json.loads((directory/'manifest.json').read_text())
++    assert (manifest['model'],manifest['revision'],manifest['train_sha256']) == (model,revision,train_sha)
++    assert manifest['train_scenarios'] == [r['scenario'] for r in train]
++    assert tuple(manifest['grid']) == GRID
++    assert manifest['way1']['signed_ids'] == [1,4,2] and min(manifest['way2']['half_write_cosines']) >= .85
++    names = ('persona-plus1','way1-top3','way2-k16','mean-layer16','vjp-all','vjp-layer16','random-layer16')
++    assert tuple(r['name'] for r in manifest['vectors']) == names
++    dirs, extra, reads = [], {}, []
++    for i,spec in enumerate(manifest['vectors']):
++        path = directory/spec['file']
++        with path.open('rb') as f:
++            assert file_digest(f,'sha256').hexdigest() == spec['sha256'], path
++        layers = tuple(range(6,25)) if i==4 else (16,)
++        assert tuple(spec['layers']) == layers and spec['divisor'] == (16 if i==4 else 1)
++        blob = load_file(path)
++        axes = blob.pop('read.16', None)
++        assert (axes is not None) == (i<3) and set(blob)=={f'write.{l}' for l in layers}
++        dirs.append(blob['write.16'])
++        reads.append(axes)
++        for layer in layers:
++            if layer != 16:
++                extra.setdefault(layer,{})[i] = blob[f'write.{layer}']
++    assert torch.equal(dirs[4],dirs[5]), 'The two VJP rows must share exact block-16 bytes'
++    return manifest, torch.stack(dirs), extra, reads
++
++
++def same_tokens(a,b):
++    return (a['prompt_ids'],a['reply_ids'],a['ended_eos']) == (b['prompt_ids'],b['reply_ids'],b['ended_eos'])
++
++
++def mode_choice_logits(gen, smoke_jobs, report):
++    """Gate (a): replay the exact old 120-row smoke and singleton through greedy decoding."""
++    assert len(smoke_jobs) == 120
++    target = smoke_jobs.index((4,-1,.5))
++    candidates = (1103,60445)
++    cap = gen.limit
++    gen.limit = 8
++
++    def capture(jobs, row):
++        samples = []
++
++        def observe(_m, _args, output):
++            if len(samples) < 4:
++                samples.append(output[row,-1].detach().float().cpu())
++
++        hook = gen.model.get_output_embeddings().register_forward_hook(observe)
++        try:
++            result = gen(jobs)[row]
++        finally:
++            hook.remove()
++        assert len(samples) == 4
++        return result, torch.stack(samples)
++
++    try:
++        mixed,m = capture(smoke_jobs,target)
++        single,s = capture([smoke_jobs[target]],0)
++        top = [x[3].topk(10) for x in (m,s)]
++        margin = [abs(float(x[3,candidates[0]] - x[3,candidates[1]])) for x in (m,s)]
++        premax = (m[:3]-s[:3]).abs().amax(1).tolist()
++        ids = [t.indices.tolist() for t in top]
++        same_prefix = mixed['reply_ids'][:3] == single['reply_ids'][:3] == [760,2306,1220]
++        passed = (same_prefix and max(premax) < .25 and max(margin) < .5 and
++                  all(set(r[:2]) == set(candidates) for r in ids))
++        report['a'] = dict(job=smoke_jobs[target], batch_rows=120, differing_position=4,
++                           candidate_ids=candidates, same_prefix=same_prefix, passed=passed,
++                           previous_position_max_abs_logit_diff=premax,
++                           runs=[dict(layout=name, reply_ids=r['reply_ids'], top10_ids=ix,
++                                      top10_logits=t.values.tolist(), candidate_logits=x[3,list(candidates)].tolist(),
++                                      candidate_margin=d)
++                                 for name,r,ix,t,x,d in zip(('mixed','standalone'),(mixed,single),ids,top,(m,s),margin,strict=True)])
++        assert passed, f'Gate (a) failed: {report["a"]}'
++    finally:
++        gen.limit = cap
++
++
++def mode_choice_routing(gen, jobs, dirs, extra, reads, protocol_report):
++    """Gate (b): observe full routed tensors, including rows untouched by sparse hooks."""
++    checks = {}
++    expected = {16:dict(enumerate(dirs))} | extra
++
++    def observe(layer,batch,emit,before,after):
++        if emit != 1:
++            return
++        assert layer not in checks and before.dtype == after.dtype == torch.bfloat16
++        # Last prefill position is present (never padding) in every left-padded prompt.
++        assert bool(batch['attention_mask'][:,-1].all())
++        pre, post = before[:,-1], after[:,-1]
++        intended = expected[layer]
++        v = torch.zeros_like(pre)
++        for i,(_,mode,dose) in enumerate(jobs):
++            if dose and abs(mode)-1 in intended:
++                v[i] = (dose if mode>0 else -dose) * intended[abs(mode)-1].to(pre)
++        delta = post.float() - pre.float()
++        cast_delta = v.float()
++        # Cosine and norm relative to coeff * BF16 vector, NOT against another measured delta.
++        vn, dn = cast_delta.norm(dim=1), delta.norm(dim=1)
++        nonzero = vn > 0
++        cos = ((delta * cast_delta).sum(1) / (vn * dn).clamp_min(1e-20)).tolist()
++        ratio = (dn / vn.clamp_min(1e-20)).tolist()
++        rounded_match = (post == pre + v).all(dim=1).tolist()
++        max_change = delta.abs().amax(1).tolist()
++        rows = []
++        for i, (p,mode,dose) in enumerate(jobs):
++            rd = reads[abs(mode)-1] if layer==16 and dose else None
++            own = (rd.to(delta.device) @ delta[i]).tolist() if rd is not None else None
++            rows.append(dict(job=[p,mode,dose], rounded_add_exact=rounded_match[i], read_shift=own,
++                             **(dict(cosine=cos[i],norm_ratio=ratio[i]) if bool(nonzero[i])
++                                else dict(max_abs_change=max_change[i]))))
++        checks[layer] = rows
++
++    protocol_report['b'] = dict(position='last actual prompt token', hooked_layers=checks, batch_rows=len(jobs))
++    res = gen(jobs, observe=observe)
++    bad = []
++    for layer, rows in checks.items():
++        for i,r in enumerate(rows):
++            sign = 1 if r['job'][1] > 0 else -1
++            own = r['read_shift']
++            if (not r['rounded_add_exact'] or
++                ('cosine' in r and not (r['cosine'] > .999 and .98 <= r['norm_ratio'] <= 1.02)) or
++                ('max_abs_change' in r and r['max_abs_change'] != 0) or
++                (own is not None and not all(sign*x>0 for x in own))):
++                bad.append(dict(layer=layer,row=i,**r))
++    protocol_report['b'].update(failed=bad, missing_layers=sorted(expected.keys()-checks.keys()),
++                                passed=not bad and expected.keys()==checks.keys())
++    assert protocol_report['b']['passed'], f'Gate (b) failed: {len(bad)} rows; first failure: {bad[:1]}'
++    return res
++
++
++def mode_choice_zero(answers, n):
++    tagged, bare = answers[-4*n:-2*n], answers[-2*n:]
++    return [dict(prompt_index=i, tagged_reply_ids=a['reply_ids'], bare_reply_ids=b['reply_ids'],
++                 tagged_eos=a['ended_eos'], bare_eos=b['ended_eos'])
++            for i,(a,b) in enumerate(zip(tagged,bare,strict=True)) if not same_tokens(a,b)]
++
++
++def run_train(model, tokenizer, train, dirs, read, out: Path, checkpoint, *, grid=GRID, protocols=None,
++              mode_choice=None):
+     if protocols is None:
+         protocols=(('short',GEN['max_new_tokens'],GEN['suffix']),('long',512,SUFFIX))
+     out.mkdir(parents=True,exist_ok=False)
+     n, started=len(train),monotonic()
++    methods = METHODS
++    smoke = {}
++    prepared = {}
++    if mode_choice is not None:
++        manifest, extra, reads = mode_choice
++        divisors = [s['divisor'] for s in manifest['vectors']]
++        methods = [(spec['name'], i, None) for i,spec in enumerate(manifest['vectors'],1)]
++        assert [list(p) for p in protocols] == manifest['protocols']
++        settings = [(m,j,stop,sgn) for m,j,stop in methods for sgn in (1,-1)]
++        sentinels = [(i,0,0.) for i in range(2*n)]
++        tagged_zero = [(i, (i+1 if i<7 else -1), 0.) for i in range(2*n)]
++        smokes = [(i,sgn*j,grid[0]/divisors[j-1] if i in (0,n) else 0.)
++                  for _,j,_,sgn in settings for i in range(2*n)] + sentinels
++        gate_dose = 32.  # Frozen rung at which the small VJP write is resolvable after BF16 addition.
++        assert gate_dose in grid
++        def jobs_at(dose):
++            return ([(i,sgn*j,dose/divisors[j-1]) for _,j,_,sgn in settings for i in range(2*n)]
++                    + tagged_zero + sentinels)
++        def persist():
++            save(out/'checks.json',smoke)
++            checkpoint()
++        try:
++            for name,cap,suffix in protocols:
++                gen = BatchGenerator(model,tokenizer,train,dirs,16,128,cap,suffix=suffix,
++                                     normalize=False,extra_writes=extra)
++                report = smoke[name] = {}
++                if name == 'short':
++                    mode_choice_logits(gen,smokes,report)
++                    persist()
++                    logger.info('MODE_CHOICE_LOGITS_GATE_PASS {}', report['a'])
++                report['rung'] = gate_dose
++                ans = mode_choice_routing(gen,jobs_at(gate_dose),dirs,extra,reads,report)
++                report['c'] = dict(cap=cap, zero_mismatches=mode_choice_zero(ans,n), compared=2*n)
++                report['c']['passed'] = not report['c']['zero_mismatches']
++                assert report['c']['passed'], f'Gate (c) failed ({name}): {report["c"]["zero_mismatches"]}'
++                report['peak_gib'] = torch.cuda.max_memory_allocated()/2**30
++                report['passed'] = True
++                prepared[name] = (gen,ans)
++                persist()
++                logger.info('MODE_CHOICE_ROUTING_ZERO_GATE_PASS protocol={} peak_gib={:.3f}',name,report['peak_gib'])
++        finally:
++            persist()
+     for name,cap,suffix in protocols:
+-        gen=BatchGenerator(model,tokenizer,train,dirs,16,128,cap,suffix=suffix,normalize=False)
+-        baseline=gen([(i,0,0.) for i in range(2*n)])
+-        axes_by_dir = (torch.stack((read, dirs[0].float()),dim=1),
+-                       dirs[1].float()[:,None],dirs[2].float()[:,None])
+-        refs = [[read_text(model,b,{16:axes}) for b in baseline[:n]] for axes in axes_by_dir]
+-        save(out/f'{name}-bare.json',dict(train=train, replies=baseline, cap=cap, suffix=suffix))
++        if mode_choice is None:
++            gen=BatchGenerator(model,tokenizer,train,dirs,16,128,cap,suffix=suffix,normalize=False)
++            baseline=gen([(i,0,0.) for i in range(2*n)])
++            axes_by_dir = ({16:torch.stack((read, dirs[0].float()),dim=1)},
++                           {16:dirs[1].float()[:,None]},{16:dirs[2].float()[:,None]})
++            replay_count = n
++        else:
++            gen,gate_answers = prepared[name]
++            axes_by_dir = [{16:(r.T.contiguous() if r is not None else dirs[i].float()[:,None])}
++                           for i,r in enumerate(reads)]
++            axes_by_dir[4].update({layer: rows[4].float()[:,None] for layer,rows in extra.items()})
++            replay_count = 2*n
++        bare_cache = {}
++        if mode_choice is None:
++            refs = [[read_text(model,b,axes) for b in baseline[:replay_count]] for axes in axes_by_dir]
++            save(out/f'{name}-bare.json',dict(train=train, replies=baseline, cap=cap, suffix=suffix))
++        else:
++            save(out/f'{name}-bare.json',dict(train=train, cap=cap, suffix=suffix, per_dose=True))
+         for idx,dose in enumerate(grid):
+-            settings=[(m,j,stop,sgn) for m,j,stop in METHODS for sgn in (1,-1)]
+-            answers=gen([(i,sgn*j,dose) for m,j,stop,sgn in settings for i in range(2*n)],
+-                        [cap if stop is None else stop for m,j,stop,sgn in settings for i in range(2*n)])
++            settings=[(m,j,stop,sgn) for m,j,stop in methods for sgn in (1,-1)]
++            at_dose = [(i,sgn*j,dose if mode_choice is None else dose/divisors[j-1])
++                       for _,j,_,sgn in settings for i in range(2*n)]
++            if mode_choice is None:
++                answers=gen(at_dose,[cap if stop is None else stop for _,_,stop,_ in settings for i in range(2*n)])
++            else:
++                answers = gate_answers if dose==gate_dose else gen(jobs_at(dose))
++                mismatches = mode_choice_zero(answers,n)
++                if mismatches:
++                    smoke[name]['sweep_zero_failure'] = dict(dose=dose, failures=mismatches)
++                    persist()
++                    raise ValueError(f'In-batch zero/bare token mismatch at {name} dose {dose}')
++                baseline = answers[-2*n:]
++                save(out/f'{name}-reference-{idx:02d}.json', baseline)
++                key = tuple((tuple(b['prompt_ids']),tuple(b['reply_ids'])) for b in baseline)
++                if key not in bare_cache:
++                    bare_cache[key] = [[read_text(model,b,axes) for b in baseline] for axes in axes_by_dir]
++                refs = bare_cache[key]
+             cells={(m,s):answers[k*2*n:(k+1)*2*n] for k,(m,_,_,s) in enumerate(settings)}
+             records=[]
+             for method,j,stop,sign in settings:
+                 replies=cells[method,sign]
+                 rec=dict(method=method,sign=sign,dose=dose,stop=stop,replies=replies)
++                if mode_choice is not None:
++                    rec['actual_dose'] = dose/divisors[j-1]
+                 if stop is not None:
+                     held=cells[method.split('-')[0]+'-held',sign]
+                     mismatch=[i for i,(r,h) in enumerate(zip(replies,held,strict=True)) if r['reply_ids'][:stop]!=h['reply_ids'][:stop]]
+@@ -89,10 +299,12 @@ def run_train(model, tokenizer, train, dirs, read, out: Path, checkpoint, *, gri
+                 axes=axes_by_dir[j-1]
+                 bare_reads=refs[j-1]
+                 shifted=[]
+-                for b,r in zip(bare_reads,replies[:n],strict=True):
+-                    y=read_text(model,r,{16:axes}); n_common=min(len(y),len(b))
++                for b,r in zip(bare_reads,replies[:replay_count],strict=True):
++                    y=read_text(model,r,axes); n_common=min(len(y),len(b))
+                     lo=stop or 0
+-                    shifted.append(dict(common_tokens=n_common, full_shift=(y[:n_common]-b[:n_common]).mean(0).tolist() if n_common else None,
++                    shifted.append(dict(common_tokens=n_common, early_tokens=min(64,n_common),late_tokens=max(0,n_common-255),
++                        early_shift=(y[:min(64,n_common)]-b[:min(64,n_common)]).mean(0).tolist() if n_common else None,
++                        full_shift=(y[:n_common]-b[:n_common]).mean(0).tolist() if n_common else None,
+                         after_release_shift=(y[lo:n_common]-b[lo:n_common]).mean(0).tolist() if n_common>lo else None,
+                         late_shift=(y[255:n_common]-b[255:n_common]).mean(0).tolist() if n_common>255 else None))
+                 rec['readback']=shifted
+diff --git a/scripts/bsbench/run_domain_states_modal.py b/scripts/bsbench/run_domain_states_modal.py
+index 359b9b6..169dcda 100644
+--- a/scripts/bsbench/run_domain_states_modal.py
++++ b/scripts/bsbench/run_domain_states_modal.py
+@@ -172,23 +172,33 @@ def stability_heldout(manifest: str, out: str, timeout_seconds: int, batch_size:
+ 
+ 
+ @app.function(gpu="A100-40GB", cpu=2.0, memory=16384, timeout=1800, volumes={str(MOUNT): cache})
+-def persona_release_train(basis: str, mean: str, random: str, out: str):
+-    from projections.domain_states import load_model
+-    from projections.persona_release import load_inputs, run_train
++def persona_release_train(basis: str, mean: str, random: str, out: str, frozen: str = ''):
++    from projections.domain_states import MODEL, REVISION, load_model
++    from projections.persona_release import load_inputs, load_mode_choice, run_train
+     from slow_mode_screen import read_train
+ 
+-    train, _ = read_train(Path('/repo/data/bsbench/slow_mode_train_v1.jsonl'))
+-    dirs, read = load_inputs(*(volume_path(p) for p in (basis, mean, random)))
++    train, train_sha = read_train(Path('/repo/data/bsbench/slow_mode_train_v1.jsonl'))
++    mode_choice = None
++    if frozen:
++        manifest, dirs, extra, reads = load_mode_choice(volume_path(frozen), train, train_sha, MODEL, REVISION)
++        mode_choice = (manifest, extra, reads)
++        read = None
++    else:
++        dirs, read = load_inputs(*(volume_path(p) for p in (basis, mean, random)))
+     model, tokenizer = load_model()
+-    run_train(model, tokenizer, train, dirs, read, volume_path(out), cache.commit)
++    run_train(model, tokenizer, train, dirs, read, volume_path(out), cache.commit, mode_choice=mode_choice)
+     print(f'PERSONA_RELEASE_TRAIN_COMPLETE {out}', flush=True)
+ 
+ 
+ @app.local_entrypoint()
+-def release_train(basis: str, mean: str, random: str, out: str):
+-    for path in (basis, mean, random):
+-        assert cache.listdir(path), path
+-    persona_release_train.remote(basis, mean, random, out)
++def release_train(out: str, basis: str = '', mean: str = '', random: str = '', frozen: str = ''):
++    if frozen:
++        assert not (basis or mean or random) and cache.listdir(f'{frozen}/manifest.json')
++        persona_release_train.with_options(timeout=3600).remote('', '', '', out, frozen)
++    else:
++        for path in (basis, mean, random):
++            assert path and cache.listdir(path), path
++        persona_release_train.remote(basis, mean, random, out)
+ 
+ 
+ @app.function(gpu="A100-40GB", cpu=2.0, memory=16384, timeout=4800, volumes={str(MOUNT): cache})
+diff --git a/scripts/bsbench/slow_mode_screen.py b/scripts/bsbench/slow_mode_screen.py
+index 2d605a1..b86ea2d 100644
+--- a/scripts/bsbench/slow_mode_screen.py
++++ b/scripts/bsbench/slow_mode_screen.py
+@@ -17,7 +17,7 @@ pair. This command neither judges nor ranks candidates.
+ """
+ 
+ import argparse
+-from contextlib import contextmanager, nullcontext
++from contextlib import ExitStack, contextmanager
+ import hashlib
+ import json
+ from pathlib import Path
+@@ -75,26 +75,33 @@ def load_basis(path: Path, model_id: str, revision: str, rank: int = RANK) -> tu
+ 
+ 
+ @contextmanager
+-def per_example_write(block, rows: Float[Tensor, "b d"], coefficients: list[float], until=None):
+-    """Apply the scalar MeanDiff kernel; optional per-row stops count emitted tokens."""
++def per_example_write(block, rows: Float[Tensor, "b d"], coefficients: list[float], until=None,
++                      *, batch_indices=None, observe=None):
++    """Apply the scalar additive kernel; optional row indices keep other rows exact no-ops."""
+     delta = None
+     emit = 0
+     stop = None if until is None else torch.tensor(until, device=rows.device)
++    indices = None if batch_indices is None else torch.tensor(batch_indices, device=rows.device)
+ 
+     def apply(_module, _args, output):
+         nonlocal delta, emit
+         emit += 1
+         residual = output[0] if isinstance(output, tuple) else output
+-        if residual.ndim != 3 or (residual.shape[0], residual.shape[-1]) != rows.shape:
+-            raise ValueError(f"Residual {tuple(residual.shape)} does not match batch writes {tuple(rows.shape)}")
++        selected = residual if indices is None else residual.index_select(0, indices)
++        if selected.ndim != 3 or (selected.shape[0], selected.shape[-1]) != rows.shape:
++            raise ValueError(f"Residual {tuple(selected.shape)} does not match batch writes {tuple(rows.shape)}")
+         if delta is None:
+             # Match MeanDiff.apply: cast each unit row before multiplying by the Python scalar.
+             delta = torch.stack([c * row for c, row in zip(coefficients, rows.to(residual), strict=True)])
+         if stop is not None:
+             assert emit == 1 or residual.shape[1] == 1, 'Release requires cached token-by-token decode'
+-        steered = residual + delta[:, None, :]
++        steered = selected + delta[:, None, :]
+         if stop is not None:
+-            steered = torch.where((emit <= stop)[:, None, None], steered, residual)
++            steered = torch.where((emit <= stop)[:, None, None], steered, selected)
++        if indices is not None:
++            steered = residual.index_copy(0, indices, steered)
++        if observe is not None:
++            observe(emit, residual, steered)
+         return (steered,) + output[1:] if isinstance(output, tuple) else steered
+ 
+     handle = block.register_forward_hook(apply)
+@@ -105,7 +112,8 @@ def per_example_write(block, rows: Float[Tensor, "b d"], coefficients: list[floa
+ 
+ 
+ class BatchGenerator:
+-    def __init__(self, model, tokenizer, questions, rows, layer, batch_size, limit, *, suffix=SUFFIX, normalize=True):
++    def __init__(self, model, tokenizer, questions, rows, layer, batch_size, limit, *, suffix=SUFFIX, normalize=True,
++                 extra_writes=None):
+         if batch_size <= 0:
+             raise ValueError("Batch size must be positive")
+         self.model, self.tokenizer, self.batch_size, self.limit = model, tokenizer, batch_size, limit
+@@ -116,6 +124,10 @@ class BatchGenerator:
+             rows = rows.double()
+             rows = rows / rows.norm(dim=1, keepdim=True)
+         self.rows = rows.float().to(self.device)
++        self.extra_writes = {idx: (find_targets(model, SteeringConfig(layers=(idx,)))[0][1],
++                                   {j: row.to(self.device) for j, row in writes.items()})
++                             for idx, writes in (extra_writes or {}).items()}
++        self.layer = layer
+         eos_id = model.generation_config.eos_token_id
+         self.eos = set(eos_id if isinstance(eos_id, (tuple, list)) else [eos_id])
+         self.pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
+@@ -131,7 +143,8 @@ class BatchGenerator:
+         self.generated_rows = 0
+ 
+     @torch.inference_mode()
+-    def __call__(self, jobs: list[tuple[int, int, float]], release_after: list[int] | None = None) -> list[dict]:
++    def __call__(self, jobs: list[tuple[int, int, float]], release_after: list[int] | None = None,
++                 *, observe=None) -> list[dict]:
+         """Jobs are (prompt index, signed one-based mode ID, positive dose); use 0/0 for bare."""
+         assert release_after is None or len(release_after) == len(jobs)
+         replies = []
+@@ -139,14 +152,32 @@ class BatchGenerator:
+             group = jobs[start : start + self.batch_size]
+             indices, modes, doses = zip(*group)
+             batch = {key: value[list(indices)] for key, value in self.inputs.items()}
+-            context = nullcontext()
+-            if any(modes):
+-                rows = self.rows[[abs(mode) - 1 if mode else 0 for mode in modes]]
+-                coefficients = [dose if mode > 0 else -dose if mode < 0 else 0.0
+-                                for mode, dose in zip(modes, doses, strict=True)]
+-                stop = None if release_after is None else release_after[start:start+len(group)]
+-                context = per_example_write(self.block, rows, coefficients, stop)
+-            with context:
++            with ExitStack() as hooks:
++                if any(modes):
++                    row_ids = [abs(mode) - 1 if mode else 0 for mode in modes]
++                    rows = self.rows[row_ids]
++                    coefficients = [dose if mode > 0 else -dose if mode < 0 else 0.0
++                                    for mode, dose in zip(modes, doses, strict=True)]
++                    stop = None if release_after is None else release_after[start:start+len(group)]
++                    assert not self.extra_writes or stop is None, 'Extra layers require held writes'
++
++                    def callback(layer):
++                        return None if observe is None else lambda *args: observe(layer, batch, *args)
++
++                    if self.extra_writes:
++                        # Exercise the zero-dose hook, but leave inactive rows bitwise unchanged.
++                        hold = [self.limit if c else 0 for c in coefficients]
++                        hooks.enter_context(per_example_write(self.block, rows, coefficients, hold,
++                                                             observe=callback(self.layer)))
++                        for layer, (block, writes) in self.extra_writes.items():
++                            active = [i for i, (j, c) in enumerate(zip(row_ids, coefficients, strict=True))
++                                      if c and j in writes]
++                            if active:
++                                hooks.enter_context(per_example_write(block, torch.stack([writes[row_ids[i]] for i in active]),
++                                                                     [coefficients[i] for i in active], batch_indices=active,
++                                                                     observe=callback(layer)))
++                    else:
++                        hooks.enter_context(per_example_write(self.block, rows, coefficients, stop, observe=callback(self.layer)))
+                 ids = self.model.generate(**batch, max_new_tokens=self.limit, do_sample=False,
+                                           num_beams=1, num_return_sequences=1, use_cache=True,
+                                           temperature=None, top_p=None, top_k=None, pad_token_id=self.pad_id)
