@@ -1,0 +1,71 @@
+✓ Initialized. View run at 
+https://modal.com/apps/wassname/main/ap-VzkNrcHkyqisrAptVDRnBw
+✓ Created objects.
+├── 🔨 Created mount 
+│   /workspace/2026/lite/steering-lite/outputs/20261122_slow_modes/direct-traini
+│   ng/mode-choice-train-v1/pad_impact.py
+├── 🔨 Created mount /workspace/2026/lite/steering-lite/data
+├── 🔨 Created mount /workspace/2026/lite/steering-lite/scripts
+├── 🔨 Created mount /workspace/2026/lite/steering-lite/src
+└── 🔨 Created function remote.
+[ERROR] `loss` is part of Qwen3_5CausalLMOutputWithPast.__init__'s signature, but not documented. Make sure to add it to the docstring of the function in /usr/local/lib/python3.13/site-packages/transformers/models/qwen3_5/modeling_qwen3_5.py.
+[ERROR] `logits` is part of Qwen3_5CausalLMOutputWithPast.__init__'s signature, but not documented. Make sure to add it to the docstring of the function in /usr/local/lib/python3.13/site-packages/transformers/models/qwen3_5/modeling_qwen3_5.py.
+[transformers] The fast path is not available because one of the required library is not installed. Falling back to torch implementation. To install follow https://github.com/fla-org/flash-linear-attention#installation and https://github.com/Dao-AILab/causal-conv1d
+
+[1ALoading weights:   0%|          | 0/427 [00:00<?, ?it/s]
+[1ALoading weights:   0%|          | 1/427 [00:01<13:18,  1.88s/it]
+[1ALoading weights:   0%|          | 2/427 [00:02<09:51,  1.39s/it]
+[1ALoading weights:   2%|▏         | 7/427 [00:03<01:59,  3.51it/s]
+[1ALoading weights:   4%|▎         | 15/427 [00:03<00:46,  8.95it/s]
+[1ALoading weights:   6%|▋         | 27/427 [00:03<00:20, 19.21it/s]
+[1ALoading weights:   8%|▊         | 34/427 [00:03<00:15, 25.03it/s]
+[1ALoading weights:  10%|▉         | 41/427 [00:03<00:12, 31.30it/s]
+[1ALoading weights:  11%|█         | 48/427 [00:03<00:12, 29.85it/s]
+[1ALoading weights:  13%|█▎        | 57/427 [00:03<00:09, 39.00it/s]
+[1ALoading weights:  15%|█▍        | 64/427 [00:03<00:08, 44.61it/s]
+[1ALoading weights:  17%|█▋        | 71/427 [00:04<00:07, 45.26it/s]
+[1ALoading weights:  19%|█▊        | 80/427 [00:04<00:06, 53.41it/s]
+[1ALoading weights:  20%|██        | 87/427 [00:04<00:06, 54.63it/s]
+[1ALoading weights:  22%|██▏       | 94/427 [00:04<00:05, 55.89it/s]
+[1ALoading weights:  24%|██▎       | 101/427 [00:04<00:07, 43.04it/s]
+[1ALoading weights:  26%|██▌       | 112/427 [00:04<00:05, 55.97it/s]
+[1ALoading weights:  28%|██▊       | 120/427 [00:04<00:05, 59.88it/s]
+[1ALoading weights:  30%|██▉       | 127/427 [00:05<00:05, 58.53it/s]
+[1ALoading weights:  32%|███▏      | 135/427 [00:05<00:05, 55.20it/s]
+[1ALoading weights:  34%|███▍      | 147/427 [00:05<00:04, 68.11it/s]
+[1ALoading weights:  36%|███▋      | 155/427 [00:05<00:05, 50.61it/s]
+[1ALoading weights:  40%|███▉      | 169/427 [00:05<00:03, 66.20it/s]
+[1ALoading weights:  41%|████▏     | 177/427 [00:05<00:04, 62.38it/s]
+[1ALoading weights:  44%|████▎     | 186/427 [00:05<00:03, 66.68it/s]
+[1ALoading weights:  45%|████▌     | 194/427 [00:06<00:03, 66.52it/s]
+[1ALoading weights:  47%|████▋     | 202/427 [00:06<00:04, 52.40it/s]
+[1ALoading weights:  49%|████▉     | 209/427 [00:06<00:04, 50.91it/s]
+[1ALoading weights:  51%|█████▏    | 219/427 [00:06<00:03, 56.86it/s]
+[1ALoading weights:  53%|█████▎    | 226/427 [00:06<00:03, 53.47it/s]
+[1ALoading weights:  56%|█████▌    | 239/427 [00:06<00:02, 67.81it/s]
+[1ALoading weights:  58%|█████▊    | 247/427 [00:07<00:02, 67.59it/s]
+[1ALoading weights:  60%|█████▉    | 255/427 [00:07<00:03, 54.91it/s]
+[1ALoading weights:  61%|██████▏   | 262/427 [00:07<00:03, 53.98it/s]
+[1ALoading weights:  65%|██████▌   | 278/427 [00:07<00:02, 72.42it/s]
+[1ALoading weights:  67%|██████▋   | 286/427 [00:07<00:02, 66.64it/s]
+[1ALoading weights:  69%|██████▉   | 294/427 [00:07<00:02, 56.49it/s]
+[1ALoading weights:  72%|███████▏  | 306/427 [00:07<00:01, 65.20it/s]
+[1ALoading weights:  73%|███████▎  | 313/427 [00:08<00:02, 50.73it/s]
+[1ALoading weights:  77%|███████▋  | 328/427 [00:08<00:01, 65.17it/s]
+[1ALoading weights:  79%|███████▊  | 336/427 [00:08<00:01, 63.44it/s]
+[1ALoading weights:  81%|████████  | 344/427 [00:08<00:01, 61.28it/s]
+[1ALoading weights:  83%|████████▎ | 355/427 [00:08<00:01, 71.13it/s]
+[1ALoading weights:  85%|████████▌ | 363/427 [00:08<00:00, 67.36it/s]
+[1ALoading weights:  87%|████████▋ | 371/427 [00:09<00:00, 60.74it/s]
+[1ALoading weights:  89%|████████▉ | 379/427 [00:09<00:00, 64.51it/s]
+[1ALoading weights:  90%|█████████ | 386/427 [00:09<00:00, 60.46it/s]
+[1ALoading weights:  93%|█████████▎| 399/427 [00:09<00:00, 66.49it/s]
+[1ALoading weights:  96%|█████████▌| 409/427 [00:09<00:00, 71.82it/s]
+[1ALoading weights:  98%|█████████▊| 417/427 [00:09<00:00, 57.54it/s]
+[1ALoading weights: 100%|██████████| 427/427 [00:09<00:00, 43.28it/s]
+PAD_OLD_CAPTURED 75.616201018
+PAD_IMPACT_COMPLETE /cache/domain/mode-choice-train-v1-pad-impact 99.856260038
+Stopping app - local entrypoint completed.
+Runner terminated.
+✓ App completed. View run at 
+https://modal.com/apps/wassname/main/ap-VzkNrcHkyqisrAptVDRnBw

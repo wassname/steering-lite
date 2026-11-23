@@ -1,0 +1,97 @@
+--- a/scripts/bsbench/slow_mode_screen.py
++++ b/scripts/bsbench/slow_mode_screen.py
+@@ -76,7 +76,7 @@
+ 
+ @contextmanager
+ def per_example_write(block, rows: Float[Tensor, "b d"], coefficients: list[float], until=None,
+-                      *, batch_indices=None, observe=None):
++                      *, batch_indices=None, observe=None, token_mask=None):
+     """Apply the scalar additive kernel; optional row indices keep other rows exact no-ops."""
+     delta = None
+     emit = 0
+@@ -98,6 +98,12 @@
+         steered = selected + delta[:, None, :]
+         if stop is not None:
+             steered = torch.where((emit <= stop)[:, None, None], steered, selected)
++        if token_mask is not None:
++            real = token_mask(emit)
++            if indices is not None:
++                real = real.index_select(0, indices)
++            assert real.shape == selected.shape[:2]
++            steered = torch.where(real[..., None], steered, selected)
+         if indices is not None:
+             steered = residual.index_copy(0, indices, steered)
+         if observe is not None:
+@@ -111,9 +117,27 @@
+         handle.remove()
+ 
+ 
++@contextmanager
++def real_token_mask(model, attention_mask, pad_id):
++    """Prefill's actual mask and the current non-padding token on cached decode."""
++    prefill = attention_mask.bool()
++    current = None
++
++    def capture_current(_m, _args, kw):
++        nonlocal current
++        ids = kw['input_ids']
++        current = ids.ne(pad_id) if ids.shape[1] == 1 else None
++
++    handle = model.register_forward_pre_hook(capture_current, with_kwargs=True)
++    try:
++        yield lambda emit: prefill if emit == 1 else current
++    finally:
++        handle.remove()
++
++
+ class BatchGenerator:
+     def __init__(self, model, tokenizer, questions, rows, layer, batch_size, limit, *, suffix=SUFFIX, normalize=True,
+-                 extra_writes=None):
++                 extra_writes=None, real_tokens_only=False):
+         if batch_size <= 0:
+             raise ValueError("Batch size must be positive")
+         self.model, self.tokenizer, self.batch_size, self.limit = model, tokenizer, batch_size, limit
+@@ -128,6 +152,7 @@
+                                    {j: row.to(self.device) for j, row in writes.items()})
+                              for idx, writes in (extra_writes or {}).items()}
+         self.layer = layer
++        self.real_tokens_only = real_tokens_only
+         eos_id = model.generation_config.eos_token_id
+         self.eos = set(eos_id if isinstance(eos_id, (tuple, list)) else [eos_id])
+         self.pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
+@@ -153,6 +178,8 @@
+             indices, modes, doses = zip(*group)
+             batch = {key: value[list(indices)] for key, value in self.inputs.items()}
+             with ExitStack() as hooks:
++                token_mask = (hooks.enter_context(real_token_mask(self.model, batch['attention_mask'], self.pad_id))
++                              if any(modes) and self.real_tokens_only else None)
+                 if any(modes):
+                     row_ids = [abs(mode) - 1 if mode else 0 for mode in modes]
+                     rows = self.rows[row_ids]
+@@ -162,22 +189,22 @@
+                     assert not self.extra_writes or stop is None, 'Extra layers require held writes'
+ 
+                     def callback(layer):
+-                        return None if observe is None else lambda *args: observe(layer, batch, *args)
++                        return None if observe is None else lambda emit, before, after: observe(layer, token_mask(emit), emit, before, after)
+ 
+                     if self.extra_writes:
+                         # Exercise the zero-dose hook, but leave inactive rows bitwise unchanged.
+                         hold = [self.limit if c else 0 for c in coefficients]
+                         hooks.enter_context(per_example_write(self.block, rows, coefficients, hold,
+-                                                             observe=callback(self.layer)))
++                                                             observe=callback(self.layer),token_mask=token_mask))
+                         for layer, (block, writes) in self.extra_writes.items():
+                             active = [i for i, (j, c) in enumerate(zip(row_ids, coefficients, strict=True))
+                                       if c and j in writes]
+                             if active:
+                                 hooks.enter_context(per_example_write(block, torch.stack([writes[row_ids[i]] for i in active]),
+                                                                      [coefficients[i] for i in active], batch_indices=active,
+-                                                                     observe=callback(layer)))
++                                                                     observe=callback(layer),token_mask=token_mask))
+                     else:
+-                        hooks.enter_context(per_example_write(self.block, rows, coefficients, stop, observe=callback(self.layer)))
++                        hooks.enter_context(per_example_write(self.block, rows, coefficients, stop, observe=callback(self.layer),token_mask=token_mask))
+                 ids = self.model.generate(**batch, max_new_tokens=self.limit, do_sample=False,
+                                           num_beams=1, num_return_sequences=1, use_cache=True,
+                                           temperature=None, top_p=None, top_k=None, pad_token_id=self.pad_id)
