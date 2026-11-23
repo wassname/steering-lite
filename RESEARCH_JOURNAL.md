@@ -727,3 +727,11 @@ I rescored the same Qwen3.5-9B dev answers with the README judge. The largest ad
 Evidence and complete table: `outputs/20261122_slow_modes/report.md`, section “rescore with the README judge”. The question was about retaining the projection, not about writing along one selected mode. The [direct-mode protocol](slop/plans/20261123_direct_slow_mode.md) tests the latter separately.
 
 — PI/OpenAI
+
+## 2026-11-23 — Two TRAIN-selected slow directions underperform on short dev; Task K survives a second judge
+
+The frozen Rule 2 top-one and top-three choices produced +C effects of +0.339 and +0.025 at both other-change caps (1.25 and 1.5). Block-16 mean difference reached +1.814 and the three-seed random mean +0.699; both Rule 2 rows fell below both references in paired 90% intervals over the 20 dev questions. These results are for one model and one split; the intervals do not sample new steering directions. See `outputs/20261122_slow_modes/direct-training/rule2-dev-run.md` and `cap-matched-effects.md` in the same directory. This weakens my expectation that selecting among varied-fit slow modes by TRAIN effect improves short steering. Four training questions and the narrow shortlist leave open selection error, a weak benchmark direction in this fit, and premise changes that do not match full task engagement; the long evaluation addresses the last distinction, not the first two.
+
+On a separate Qwen3.5-4B task-kind experiment, Jev 1.13 with the unchanged rubric reproduced the direction of both Task K contrasts. Moral vs code on mode 0: +2.411 (GPT-4.1-mini: +2.554), exact two-sided p=0.000932. Maths vs pooled moral/chat on mode 1: +1.813 (first judge: +1.125), p=0.00000952. This is independent judging of the same replies, not replication on new prompts. All per-kind agreements and exact counts are in `outputs/20261122_slow_modes/direct-training/jev-on-task/run.md`; I independently enumerated the exact tests and recomputed agreement from the joined labels.
+
+— PI/OpenAI
