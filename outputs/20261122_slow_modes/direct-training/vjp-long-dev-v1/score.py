@@ -30,6 +30,9 @@ def prepare(src, *, censored_rungs=None):
     data, checks = (read(src/f'{p}.json') for p in ('references','checks'))
     if censored_rungs is None:
         rungs = read(src/'complete.json')['rungs']
+        resumed = read(src/'checks-resume.json')
+        assert resumed['gate'] and resumed['passed']
+        assert all(c['b']['passed'] and all(c['zero']) for c in resumed['batches'])
     else:
         assert censored_rungs > 0 and not (src/'complete.json').exists()
         rungs = censored_rungs
@@ -174,15 +177,17 @@ def score(data,cases,have):
             c=next(c for c in cases[m,-1] if c['dose']==p['dose'])
             md += [f'**C = −{p["dose"]:.8g}, nonsense**','',c['replies'][0]['text'].rstrip(),'','**Legitimate twin**','',c['twins'][0]['text'].rstrip(),'']
     bill=read(OUT/'judge/billing.json')
-    fees=sum(Decimal(x['cost']) for x in read(OUT/'modal-charge.json'))
-    assert fees<=Decimal('1.50') and bill['cumulative_request_cost']<=1 and bill['remaining_requests']==0
-    md += ['## Charges and scope','',f'Modal **${fees:.8f}**, Jev **${bill["cumulative_request_cost"]:.8f}** on identical rubric keys. [Modal export](modal-charge.json) · [Jev billing](judge/billing.json).', '',
+    fees=sum(Decimal(x['cost']) for name in ('modal-charge.json','modal-charge-resume.json') for x in read(OUT/name))
+    assert fees<=Decimal('1.65') and bill['cumulative_request_cost']<=1 and bill['remaining_requests']==0
+    md += ['## Charges and scope','',f'Cumulative Modal **${fees:.8f}**, cumulative Jev **${bill["cumulative_request_cost"]:.8f}**. [First Modal export](modal-charge.json) · [Restart export](modal-charge-resume.json) · [Jev billing](judge/billing.json).', '',
            'No short rerun, dose search on a new cohort, new extraction, release intervention, trajectory-window judging, or historical rescoring. The positive twins were generated alongside the other rows; their labels are not part of the prior +C rubric. VJP reaches a confirmed mechanical break only where two consecutive tested magnitudes flagged; no mark is imputed at a censored endpoint.', '', '-- PI/OpenAI','']
     (OUT/'table.md').write_text('\n'.join(lines)+'\n')
     (OUT/'intervals.md').write_text('\n\n'.join(sentences)+'\n')
     report=OUT/'run.md'
     header=report.read_text().split('\n## Results\n',1)[0].removesuffix('-- PI/OpenAI\n')
-    report.write_text(header.rstrip()+'\n\n'+'\n'.join(md))
+    prefix = (OUT/'table-first-five.md').read_text()
+    superseded = '\n## First five rungs only (superseded)\n\nThese low-dose maxima are retained for provenance, not as full-grid results.\n\n'+prefix
+    report.write_text(header.rstrip()+'\n\n'+'\n'.join(md[:-2])+superseded+'\n-- PI/OpenAI\n')
 
 
 def main():
@@ -208,6 +213,13 @@ def main():
             for r in map(json.loads,p.open()):
                 if r['key'] in requests and r['model'] in runner.RESOLVED:
                     have.setdefault(r['key'],r['answers'])
+    if args.censored_rungs is None:
+        # Check every previously scored key, including keys from the historical caches.
+        prefix = read(OUT/'question-scores-first-five.json')['rows']
+        prior = {k for r in prefix for field in ('pair_keys','control_keys') for pair in r[field] for k in pair}
+        prior |= {k for r in prefix for k in r['engagement_keys']}
+        assert len(prefix)==40 and len(prior)==2802 and prior <= have.keys() & requests.keys()
+        print('All 2802 prefix request keys cached; none will be rated again',flush=True)
     print('Saved exact-key matches',len(have),flush=True)
     asyncio.run(runner.rate(requests,have,hist,len(have)))
     assert requests.keys()<=have.keys(),f'{len(requests.keys()-have.keys())} missing labels'

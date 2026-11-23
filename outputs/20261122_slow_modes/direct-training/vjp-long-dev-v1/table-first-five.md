@@ -1,0 +1,6 @@
+| Held write | +C @ 1.25 | −C net @ 1.25 | +C @ 1.5 | −C net @ 1.5 | First >5 loops (+ / −) | Mechanical break (+ / −) |
+|:--|:--|:--|:--|:--|:--|:--|
+| VJP residual · 19 layers | +0.717 @ 0.04961; 1.212; 0/20; 0/20 | +0.381 @ 0.01969; 1.168; 0/20; 3/20 | +0.717 @ 0.04961; 1.212; 0/20; 0/20 | +0.552 @ 0.04961; 1.311; 0/20; 2/20 | not seen through 0.04961 / not seen through 0.04961 | right-censored at 0.04961 / right-censored at 0.04961 |
+| VJP residual · layer 16 | +0.197 @ 0.7937; 1.230; 0/20; 1/20 | +0.152 @ 0.125; 1.126; 0/20; 1/20 | +0.197 @ 0.7937; 1.230; 0/20; 1/20 | +0.152 @ 0.125; 1.126; 0/20; 1/20 | not seen through 0.7937 / not seen through 0.7937 | right-censored at 0.7937 / right-censored at 0.7937 |
+| Mean difference · layer 16 | +0.171 @ 0.5; 1.157; 0/20; 2/20 | +0.239 @ 0.7937; 1.248; 0/20; 2/20 | +0.171 @ 0.5; 1.157; 0/20; 2/20 | +0.239 @ 0.7937; 1.248; 0/20; 2/20 | not seen through 0.7937 / not seen through 0.7937 | right-censored at 0.7937 / right-censored at 0.7937 |
+| Persona +1 · layer 16 | +0.208 @ 0.125; 1.107; 0/20; 0/20 | +0.264 @ 0.5; 1.238; 0/20; 1/20 | +0.208 @ 0.125; 1.107; 0/20; 0/20 | +0.360 @ 0.7937; 1.272; 0/20; 2/20 | not seen through 0.7937 / not seen through 0.7937 | right-censored at 0.7937 / right-censored at 0.7937 |

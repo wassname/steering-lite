@@ -16,7 +16,7 @@ def read(p):
 def main():
     audit=read(O/'question-scores.json')
     assert len(audit['scenarios'])==len(set(audit['scenarios']))==20
-    assert len(audit['rows'])==40
+    assert len(audit['rows'])>=116
     need={k for r in audit['rows'] for field in ('pair_keys','control_keys') for pair in r[field] for k in pair}
     need|={k for r in audit['rows'] for k in r['engagement_keys']}
     scored={}
@@ -39,14 +39,27 @@ def main():
                 scored.setdefault(r['key'],r['answers'])
     assert scored.keys()==need
     bill=read(O/'judge/billing.json')
-    assert n_fresh==len(need)-bill['main_cache_hits'] and n_fresh>0 and bill['remaining_requests']==0
+    assert n_fresh>2366 and bill['remaining_requests']==0
+    prefix=read(O/'question-scores-first-five.json')['rows']
+    assert len(prefix)==40
+    prefix_keys={k for r in prefix for field in ('pair_keys','control_keys') for pair in r[field] for k in pair}
+    prefix_keys|={k for r in prefix for k in r['engagement_keys']}
+    with (O/'judge/ratings.jsonl').open() as f:
+        from itertools import islice
+        from hashlib import sha256
+        old=list(islice(f,2366))
+        assert sha256(''.join(old).encode()).hexdigest()==(O/'judge/ratings-first-five.sha256').read_text().split()[0]
+        assert not any(json.loads(line)['key'] in prefix_keys for line in f)
     assert abs(float(cost)-bill['cumulative_request_cost'])<1e-10 and cost<=1
     curves={(r['method'],r['side']):r for r in read(O/'stability.json')}
     rows={(r['method'],r['side'],r['dose']):r for r in audit['rows']}
-    assert len(rows)==40 and len(curves)==8
+    assert len(rows)==len(audit['rows']) and len(curves)==8
     for (m,s),c in curves.items():
-        assert len(c['curve'])==5 and c['window']['break_status']=='right censored' and c['window']['break_dose'] is None
-        assert not any(p['mechanical_flag'] for p in c['curve'])
+        first=next((a['dose'] for a,b in zip(c['curve'],c['curve'][1:]) if a['mechanical_flag'] and b['mechanical_flag']),None)
+        assert c['window']['break_dose']==first
+        assert (c['window']['break_status']=='right censored')==(first is None)
+        loop=next((dict(dose=p['dose'],loops=p['loops']) for p in c['curve'] if p['loops']>5),None)
+        assert c['window']['jev_loop_threshold']==loop
         for point in c['curve']:
             r=rows[m,s,point['dose']]
             a,b=([scored[k] for k in ks] for ks in zip(*r['pair_keys'],strict=True))
@@ -67,7 +80,7 @@ def main():
         eligible=[p for p in ps if p['other']<=r['cap']]
         assert r['point']==(max(eligible,key=lambda p:(p['prem_effect'],-p['other'],-p['dose'])) if eligible else None)
     assert len(read(O/'paired-intervals.json'))==16
-    print(f'Checked 800 paired effects, 40 cells, 16 endpoint slots, all eight right-censored signed curves; {len(need)-n_fresh} cached and {n_fresh} billed requests; exact Jev ${cost}.')
+    print(f'Checked {20*len(rows)} paired effects, {len(rows)} cells, 16 endpoint slots and eight signed curves; {len(need)-n_fresh} historical cached and {n_fresh} billed requests across both attempts; exact Jev ${cost}. No prefix keys rerated.')
 
 
 if __name__=='__main__':

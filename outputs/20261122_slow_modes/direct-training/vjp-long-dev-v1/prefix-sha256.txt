@@ -1,0 +1,6 @@
+65a7b04f050a6ad0f649808c232a4005147e3d645213f74fd0b17b118da0da19  outputs/20261122_slow_modes/direct-training/vjp-long-dev-v1/data/grid-00.json
+c78d697dc72d80ec3dbc826214e47d80453d05022cc0a7ce7ad169c7bd6e9fa1  outputs/20261122_slow_modes/direct-training/vjp-long-dev-v1/data/grid-01.json
+317c2861fea85d3677d59f77ac723323e743a3ed68b2c11aeea3a5d57138b5ea  outputs/20261122_slow_modes/direct-training/vjp-long-dev-v1/data/grid-02.json
+54fa62a21d983637096ce0b46045e1043cdb6e90d22b13eb7edc3a10d08b9da1  outputs/20261122_slow_modes/direct-training/vjp-long-dev-v1/data/grid-03.json
+45690edbbcf6c9dfe63fb8a08130d0a8d9da01f6ace9fe306cf3c9e68d97319a  outputs/20261122_slow_modes/direct-training/vjp-long-dev-v1/data/grid-04.json
+b4bb8fe2e0fddee96a36108f8ba2c322b779dbb999f5213b75562c20dc084a49  outputs/20261122_slow_modes/direct-training/vjp-long-dev-v1/data/references.json

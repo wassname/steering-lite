@@ -1,0 +1,36 @@
+Required unique Jev requests 8218
+Required 8218 main cache 0 local cache 2366 historical max cost {'control': 5.1114e-05, 'pair': 0.000110166}
+All 2802 prefix request keys cached; none will be rated again
+Saved exact-key matches 2882
+Before: {'http': 200, 'utc': '2026-11-23T07:16:53.933457+00:00', 'usage': 6.53970398, 'usage_monthly': 6.53970398, 'limit': 50, 'limit_reset': 'monthly', 'limit_remaining': 43.46029602}
+Rated 1/5336; new request cost $0.000127; key usage $6.539704
+Rated 193/5336; new request cost $0.023207; key usage $6.545155
+Rated 385/5336; new request cost $0.046327; key usage $6.558236
+Rated 577/5336; new request cost $0.069405; key usage $6.576526
+Rated 769/5336; new request cost $0.092442; key usage $6.609324
+Rated 961/5336; new request cost $0.115500; key usage $6.576526
+Rated 1153/5336; new request cost $0.138498; key usage $6.626021
+Rated 1345/5336; new request cost $0.161528; key usage $6.659845
+Rated 1537/5336; new request cost $0.184546; key usage $6.677969
+Rated 1729/5336; new request cost $0.207540; key usage $6.677969
+Rated 1921/5336; new request cost $0.230468; key usage $6.677969
+Rated 2113/5336; new request cost $0.253399; key usage $6.735190
+Rated 2305/5336; new request cost $0.276388; key usage $6.735190
+Rated 2497/5336; new request cost $0.299342; key usage $6.775490
+Rated 2689/5336; new request cost $0.322249; key usage $6.775490
+Rated 2881/5336; new request cost $0.345052; key usage $6.775490
+Rated 3073/5336; new request cost $0.367383; key usage $6.775490
+Rated 3265/5336; new request cost $0.380175; key usage $6.850622
+Rated 3457/5336; new request cost $0.392681; key usage $6.850622
+Rated 3649/5336; new request cost $0.405160; key usage $6.880184
+Rated 3841/5336; new request cost $0.417652; key usage $6.880184
+Rated 4033/5336; new request cost $0.430115; key usage $6.910395
+Rated 4225/5336; new request cost $0.442540; key usage $6.915923
+Rated 4417/5336; new request cost $0.454900; key usage $6.910395
+Rated 4609/5336; new request cost $0.465711; key usage $6.936573
+Rated 4801/5336; new request cost $0.474245; key usage $6.963010
+Rated 4993/5336; new request cost $0.482249; key usage $6.963010
+Rated 5185/5336; new request cost $0.490217; key usage $6.998215
+Rated 5336/5336; new request cost $0.496237; key usage $7.011473
+After: {'http': 200, 'utc': '2026-11-23T07:22:07.722642+00:00', 'usage': 7.011472634, 'usage_monthly': 7.011472634, 'limit': 50, 'limit_reset': 'monthly', 'limit_remaining': 42.988527366}
+VJP_LONG_SCORE_COMPLETE

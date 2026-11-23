@@ -1,0 +1,1 @@
+{"rungs": 15, "seconds": 1094.991179057, "cutoff": false, "right_censored": [], "breaks": {"mean-held:-1": 20.158736798317967, "persona-held:-1": 20.158736798317967, "vjp-all:-1": 2.0, "vjp-layer16:1": 32.0, "vjp-layer16:-1": 32.0, "mean-held:1": 32.0, "vjp-all:1": 3.1748021039363996, "persona-held:1": 50.796833662982394}}

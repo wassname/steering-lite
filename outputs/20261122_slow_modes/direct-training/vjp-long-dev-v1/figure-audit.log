@@ -1,3 +1,6 @@
+vjp-all +C 15 1.259921049894873 15/20 Jev loops
+vjp-all -C 15 1.259921049894873 13/20 Jev loops
+vjp-layer16 +C 15 12.699208415745595 14/20 Jev loops
+vjp-layer16 -C 15 12.699208415745595 7/20 Jev loops
 outputs/20261122_slow_modes/direct-training/dose-sweep-all/dose_sweep_main_with_vjp_long.png (1980, 943)
 /workspace/2026/slow-modes/docs/figures/dose_sweep_main_v2.png (1980, 847)
-Four added signed traces, five measured points each, zero VJP loop markers.

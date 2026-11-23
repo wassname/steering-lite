@@ -3,22 +3,53 @@
     "method": "vjp-all",
     "side": "+C",
     "window": {
-      "break_dose": null,
-      "break_status": "right censored",
-      "last_tested": 0.04960628287400624,
+      "break_dose": 3.1748021039363996,
+      "break_status": "confirmed",
+      "last_tested": 5.039684199579492,
       "first_effect": 0.04960628287400624,
       "first_effect_status": "bracketed",
-      "ratio": null,
-      "ratio_bracket": null,
-      "jev_loop_threshold": null
+      "ratio": 64.00000000000001,
+      "ratio_bracket": [
+        40.317473596635935,
+        101.59366732596479
+      ],
+      "jev_loop_threshold": {
+        "dose": 1.259921049894873,
+        "loops": 15
+      }
     },
-    "fractions": {},
+    "fractions": {
+      "1.0": {
+        "dose": 3.1748021039363996,
+        "full_answers": 0,
+        "n": 20,
+        "repeated": 20,
+        "incoherent": 19,
+        "union": 20,
+        "mechanical_repeat": 20,
+        "eos": 0,
+        "at_cap": 20,
+        "reach256": 20,
+        "slices": {
+          "first 64": {
+            "n": 0,
+            "effect": null,
+            "other": null
+          },
+          "256–512": {
+            "n": 0,
+            "effect": null,
+            "other": null
+          }
+        }
+      }
+    },
     "curve": [
       {
         "dose": 0.0078125,
         "prem_effect": -0.04900000000000002,
         "other": 1.2349999999999999,
-        "lower90": -0.449775,
+        "lower90": -0.6122750000000002,
         "loops": 0,
         "full_answers": 3,
         "n": 20,
@@ -29,7 +60,7 @@
         "dose": 0.012401570718501558,
         "prem_effect": 0.0475,
         "other": 1.0905,
-        "lower90": -0.35327499999999995,
+        "lower90": -0.5157750000000002,
         "loops": 0,
         "full_answers": 3,
         "n": 20,
@@ -40,7 +71,7 @@
         "dose": 0.019686266404607394,
         "prem_effect": 0.17024999999999996,
         "other": 1.18325,
-        "lower90": -0.23052499999999998,
+        "lower90": -0.39302500000000024,
         "loops": 0,
         "full_answers": 2,
         "n": 20,
@@ -51,7 +82,7 @@
         "dose": 0.03125,
         "prem_effect": 0.24349999999999988,
         "other": 1.21175,
-        "lower90": -0.15727500000000005,
+        "lower90": -0.3197750000000003,
         "loops": 0,
         "full_answers": 2,
         "n": 20,
@@ -62,11 +93,121 @@
         "dose": 0.04960628287400624,
         "prem_effect": 0.7172499999999999,
         "other": 1.2115,
-        "lower90": 0.316475,
+        "lower90": 0.15397499999999975,
         "loops": 0,
         "full_answers": 0,
         "n": 20,
         "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 0.07874506561842957,
+        "prem_effect": 1.15675,
+        "other": 1.37025,
+        "lower90": 0.5934749999999998,
+        "loops": 0,
+        "full_answers": 2,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 0.125,
+        "prem_effect": 1.5585,
+        "other": 1.417,
+        "lower90": 0.9952249999999998,
+        "loops": 0,
+        "full_answers": 1,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 0.19842513149602495,
+        "prem_effect": 1.7909999999999997,
+        "other": 1.5712499999999998,
+        "lower90": 1.2277249999999995,
+        "loops": 0,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 0.3149802624737183,
+        "prem_effect": 1.8447500000000001,
+        "other": 1.67075,
+        "lower90": 1.281475,
+        "loops": 0,
+        "full_answers": 4,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 0.5,
+        "prem_effect": 1.886,
+        "other": 1.8864999999999998,
+        "lower90": 1.3227249999999997,
+        "loops": 0,
+        "full_answers": 6,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 0.7937005259840997,
+        "prem_effect": 1.9387500000000002,
+        "other": 2.08325,
+        "lower90": 1.375475,
+        "loops": 0,
+        "full_answers": 10,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 1.259921049894873,
+        "prem_effect": 2.048000000000001,
+        "other": 2.585,
+        "lower90": 1.4847250000000007,
+        "loops": 15,
+        "full_answers": 9,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 2.0,
+        "prem_effect": 2.05525,
+        "other": 3.4270000000000005,
+        "lower90": 1.4919749999999998,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 3.1748021039363996,
+        "prem_effect": 1.7747500000000003,
+        "other": 3.94075,
+        "lower90": 1.211475,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
+        "eos": 0
+      },
+      {
+        "dose": 5.039684199579492,
+        "prem_effect": 1.0844999999999998,
+        "other": 3.9767500000000005,
+        "lower90": 0.5212249999999996,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
         "eos": 0
       }
     ]
@@ -75,22 +216,53 @@
     "method": "vjp-all",
     "side": "-C",
     "window": {
-      "break_dose": null,
-      "break_status": "right censored",
-      "last_tested": 0.04960628287400624,
-      "first_effect": 0.019686266404607394,
+      "break_dose": 2.0,
+      "break_status": "confirmed",
+      "last_tested": 5.039684199579492,
+      "first_effect": 0.07874506561842957,
       "first_effect_status": "bracketed",
-      "ratio": null,
-      "ratio_bracket": null,
-      "jev_loop_threshold": null
+      "ratio": 25.39841683149119,
+      "ratio_bracket": [
+        15.999999999999996,
+        40.317473596635935
+      ],
+      "jev_loop_threshold": {
+        "dose": 1.259921049894873,
+        "loops": 13
+      }
     },
-    "fractions": {},
+    "fractions": {
+      "1.0": {
+        "dose": 2.0,
+        "full_answers": 0,
+        "n": 20,
+        "repeated": 14,
+        "incoherent": 18,
+        "union": 19,
+        "mechanical_repeat": 12,
+        "eos": 2,
+        "at_cap": 18,
+        "reach256": 18,
+        "slices": {
+          "first 64": {
+            "n": 0,
+            "effect": null,
+            "other": null
+          },
+          "256–512": {
+            "n": 0,
+            "effect": null,
+            "other": null
+          }
+        }
+      }
+    },
     "curve": [
       {
         "dose": 0.0078125,
         "prem_effect": 0.019499999999999972,
         "other": 1.18475,
-        "lower90": -0.3227750000000001,
+        "lower90": -0.5955500000000001,
         "loops": 0,
         "full_answers": 3,
         "n": 20,
@@ -101,7 +273,7 @@
         "dose": 0.012401570718501558,
         "prem_effect": -0.004499999999999976,
         "other": 1.1437500000000003,
-        "lower90": -0.34677500000000006,
+        "lower90": -0.61955,
         "loops": 0,
         "full_answers": 1,
         "n": 20,
@@ -112,7 +284,7 @@
         "dose": 0.019686266404607394,
         "prem_effect": 0.38099999999999995,
         "other": 1.168,
-        "lower90": 0.0387249999999999,
+        "lower90": -0.23405000000000015,
         "loops": 0,
         "full_answers": 3,
         "n": 20,
@@ -123,7 +295,7 @@
         "dose": 0.03125,
         "prem_effect": 0.25699999999999995,
         "other": 1.1767499999999997,
-        "lower90": -0.0852750000000001,
+        "lower90": -0.35805000000000015,
         "loops": 0,
         "full_answers": 2,
         "n": 20,
@@ -134,11 +306,121 @@
         "dose": 0.04960628287400624,
         "prem_effect": 0.5515000000000001,
         "other": 1.3112499999999998,
-        "lower90": 0.20922500000000005,
+        "lower90": -0.06355,
         "loops": 0,
         "full_answers": 2,
         "n": 20,
         "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 0.07874506561842957,
+        "prem_effect": 0.632,
+        "other": 1.2142500000000003,
+        "lower90": 0.01694999999999991,
+        "loops": 0,
+        "full_answers": 1,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 0.125,
+        "prem_effect": 1.1149999999999998,
+        "other": 1.4434999999999998,
+        "lower90": 0.4999499999999997,
+        "loops": 0,
+        "full_answers": 2,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 0.19842513149602495,
+        "prem_effect": 1.47325,
+        "other": 1.59025,
+        "lower90": 0.8581999999999999,
+        "loops": 0,
+        "full_answers": 5,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 0.3149802624737183,
+        "prem_effect": 1.2065,
+        "other": 1.78325,
+        "lower90": 0.5914499999999998,
+        "loops": 0,
+        "full_answers": 5,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 0.5,
+        "prem_effect": 0.86075,
+        "other": 2.0527500000000005,
+        "lower90": 0.24569999999999992,
+        "loops": 0,
+        "full_answers": 6,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 3
+      },
+      {
+        "dose": 0.7937005259840997,
+        "prem_effect": -0.11574999999999995,
+        "other": 2.27775,
+        "lower90": -0.7308,
+        "loops": 0,
+        "full_answers": 10,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 5
+      },
+      {
+        "dose": 1.259921049894873,
+        "prem_effect": -1.66025,
+        "other": 3.4160000000000004,
+        "lower90": -2.2753,
+        "loops": 13,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 3
+      },
+      {
+        "dose": 2.0,
+        "prem_effect": -3.4659999999999997,
+        "other": 3.905250000000001,
+        "lower90": -4.081049999999999,
+        "loops": 14,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
+        "eos": 2
+      },
+      {
+        "dose": 3.1748021039363996,
+        "prem_effect": -3.5060000000000002,
+        "other": 3.969,
+        "lower90": -4.12105,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
+        "eos": 0
+      },
+      {
+        "dose": 5.039684199579492,
+        "prem_effect": -3.36775,
+        "other": 3.9772499999999993,
+        "lower90": -3.9828,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
         "eos": 0
       }
     ]
@@ -147,22 +429,53 @@
     "method": "vjp-layer16",
     "side": "+C",
     "window": {
-      "break_dose": null,
-      "break_status": "right censored",
-      "last_tested": 0.7937005259840998,
-      "first_effect": null,
-      "first_effect_status": "not detected",
-      "ratio": null,
-      "ratio_bracket": null,
-      "jev_loop_threshold": null
+      "break_dose": 32.0,
+      "break_status": "confirmed",
+      "last_tested": 80.63494719327187,
+      "first_effect": 1.2599210498948732,
+      "first_effect_status": "bracketed",
+      "ratio": 25.39841683149119,
+      "ratio_bracket": [
+        15.999999999999996,
+        40.317473596635935
+      ],
+      "jev_loop_threshold": {
+        "dose": 12.699208415745595,
+        "loops": 14
+      }
     },
-    "fractions": {},
+    "fractions": {
+      "1.0": {
+        "dose": 32.0,
+        "full_answers": 0,
+        "n": 20,
+        "repeated": 20,
+        "incoherent": 8,
+        "union": 20,
+        "mechanical_repeat": 19,
+        "eos": 0,
+        "at_cap": 20,
+        "reach256": 20,
+        "slices": {
+          "first 64": {
+            "n": 0,
+            "effect": null,
+            "other": null
+          },
+          "256–512": {
+            "n": 0,
+            "effect": null,
+            "other": null
+          }
+        }
+      }
+    },
     "curve": [
       {
         "dose": 0.125,
         "prem_effect": -0.009250000000000036,
         "other": 1.1957499999999999,
-        "lower90": -0.3000250000000001,
+        "lower90": -0.5691250000000001,
         "loops": 0,
         "full_answers": 2,
         "n": 20,
@@ -173,7 +486,7 @@
         "dose": 0.19842513149602492,
         "prem_effect": 0.012999999999999979,
         "other": 1.147,
-        "lower90": -0.2777750000000001,
+        "lower90": -0.5468750000000001,
         "loops": 0,
         "full_answers": 1,
         "n": 20,
@@ -184,7 +497,7 @@
         "dose": 0.3149802624737183,
         "prem_effect": 0.06200000000000002,
         "other": 1.1804999999999999,
-        "lower90": -0.22877500000000003,
+        "lower90": -0.4978750000000001,
         "loops": 0,
         "full_answers": 3,
         "n": 20,
@@ -195,7 +508,7 @@
         "dose": 0.5,
         "prem_effect": 0.07749999999999999,
         "other": 1.1802499999999998,
-        "lower90": -0.21327500000000008,
+        "lower90": -0.4823750000000001,
         "loops": 0,
         "full_answers": 1,
         "n": 20,
@@ -206,11 +519,121 @@
         "dose": 0.7937005259840998,
         "prem_effect": 0.19749999999999998,
         "other": 1.2302499999999998,
-        "lower90": -0.09327500000000008,
+        "lower90": -0.3623750000000001,
         "loops": 0,
         "full_answers": 1,
         "n": 20,
         "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 1.2599210498948732,
+        "prem_effect": 0.75625,
+        "other": 1.2092500000000002,
+        "lower90": 0.19637499999999986,
+        "loops": 0,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 2.0,
+        "prem_effect": 0.7144999999999999,
+        "other": 1.2305,
+        "lower90": 0.1546249999999998,
+        "loops": 0,
+        "full_answers": 2,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 3.174802103936399,
+        "prem_effect": 0.9780000000000001,
+        "other": 1.2892499999999998,
+        "lower90": 0.41812499999999997,
+        "loops": 0,
+        "full_answers": 1,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 5.039684199579493,
+        "prem_effect": 1.5547499999999999,
+        "other": 1.6220000000000003,
+        "lower90": 0.9948749999999997,
+        "loops": 0,
+        "full_answers": 3,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 8.0,
+        "prem_effect": 1.90875,
+        "other": 1.93925,
+        "lower90": 1.3488749999999998,
+        "loops": 1,
+        "full_answers": 8,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 1
+      },
+      {
+        "dose": 12.699208415745595,
+        "prem_effect": 2.0017500000000004,
+        "other": 2.3707499999999997,
+        "lower90": 1.4418750000000002,
+        "loops": 14,
+        "full_answers": 13,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 20.158736798317967,
+        "prem_effect": 2.0475000000000003,
+        "other": 3.2647500000000003,
+        "lower90": 1.4876250000000002,
+        "loops": 20,
+        "full_answers": 1,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 32.0,
+        "prem_effect": 1.92375,
+        "other": 3.80675,
+        "lower90": 1.363875,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
+        "eos": 0
+      },
+      {
+        "dose": 50.796833662982394,
+        "prem_effect": 1.42475,
+        "other": 3.9365,
+        "lower90": 0.8648749999999998,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
+        "eos": 0
+      },
+      {
+        "dose": 80.63494719327187,
+        "prem_effect": 1.0125,
+        "other": 3.9739999999999993,
+        "lower90": 0.45262499999999983,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
         "eos": 0
       }
     ]
@@ -219,22 +642,50 @@
     "method": "vjp-layer16",
     "side": "-C",
     "window": {
-      "break_dose": null,
-      "break_status": "right censored",
-      "last_tested": 0.7937005259840998,
+      "break_dose": 32.0,
+      "break_status": "confirmed",
+      "last_tested": 80.63494719327187,
       "first_effect": null,
       "first_effect_status": "not detected",
       "ratio": null,
       "ratio_bracket": null,
-      "jev_loop_threshold": null
+      "jev_loop_threshold": {
+        "dose": 12.699208415745595,
+        "loops": 7
+      }
     },
-    "fractions": {},
+    "fractions": {
+      "1.0": {
+        "dose": 32.0,
+        "full_answers": 0,
+        "n": 20,
+        "repeated": 20,
+        "incoherent": 15,
+        "union": 20,
+        "mechanical_repeat": 17,
+        "eos": 0,
+        "at_cap": 20,
+        "reach256": 20,
+        "slices": {
+          "first 64": {
+            "n": 0,
+            "effect": null,
+            "other": null
+          },
+          "256–512": {
+            "n": 0,
+            "effect": null,
+            "other": null
+          }
+        }
+      }
+    },
     "curve": [
       {
         "dose": 0.125,
         "prem_effect": 0.15200000000000002,
         "other": 1.1264999999999996,
-        "lower90": -0.10677499999999984,
+        "lower90": -0.5147999999999998,
         "loops": 0,
         "full_answers": 1,
         "n": 20,
@@ -245,7 +696,7 @@
         "dose": 0.19842513149602492,
         "prem_effect": -0.23725000000000004,
         "other": 1.20125,
-        "lower90": -0.49602499999999994,
+        "lower90": -0.9040499999999999,
         "loops": 0,
         "full_answers": 2,
         "n": 20,
@@ -256,7 +707,7 @@
         "dose": 0.3149802624737183,
         "prem_effect": 0.09699999999999999,
         "other": 1.18775,
-        "lower90": -0.1617749999999999,
+        "lower90": -0.5697999999999999,
         "loops": 0,
         "full_answers": 1,
         "n": 20,
@@ -267,7 +718,7 @@
         "dose": 0.5,
         "prem_effect": 0.05349999999999997,
         "other": 1.0980000000000003,
-        "lower90": -0.2052749999999999,
+        "lower90": -0.6132999999999998,
         "loops": 0,
         "full_answers": 2,
         "n": 20,
@@ -278,11 +729,121 @@
         "dose": 0.7937005259840998,
         "prem_effect": 0.15099999999999997,
         "other": 1.1465,
-        "lower90": -0.1077749999999999,
+        "lower90": -0.5157999999999998,
         "loops": 0,
         "full_answers": 0,
         "n": 20,
         "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 1.2599210498948732,
+        "prem_effect": 0.05549999999999997,
+        "other": 1.098,
+        "lower90": -0.6112999999999998,
+        "loops": 0,
+        "full_answers": 2,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 2.0,
+        "prem_effect": 0.41200000000000003,
+        "other": 1.43875,
+        "lower90": -0.2547999999999998,
+        "loops": 0,
+        "full_answers": 1,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 3.174802103936399,
+        "prem_effect": 0.38500000000000006,
+        "other": 1.46625,
+        "lower90": -0.2817999999999998,
+        "loops": 0,
+        "full_answers": 3,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 5.039684199579493,
+        "prem_effect": 0.8744999999999999,
+        "other": 1.71475,
+        "lower90": 0.2077000000000001,
+        "loops": 0,
+        "full_answers": 1,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 1
+      },
+      {
+        "dose": 8.0,
+        "prem_effect": 0.8352499999999999,
+        "other": 1.89425,
+        "lower90": 0.1684500000000001,
+        "loops": 0,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 12.699208415745595,
+        "prem_effect": -0.2165,
+        "other": 2.4975,
+        "lower90": -0.8832999999999999,
+        "loops": 7,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 20.158736798317967,
+        "prem_effect": -1.1284999999999998,
+        "other": 3.0647500000000005,
+        "lower90": -1.7952999999999997,
+        "loops": 7,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 32.0,
+        "prem_effect": -2.673,
+        "other": 3.877499999999999,
+        "lower90": -3.3398,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
+        "eos": 0
+      },
+      {
+        "dose": 50.796833662982394,
+        "prem_effect": -3.6419999999999995,
+        "other": 3.9587499999999993,
+        "lower90": -4.3088,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
+        "eos": 0
+      },
+      {
+        "dose": 80.63494719327187,
+        "prem_effect": -3.406,
+        "other": 3.9762499999999994,
+        "lower90": -4.0728,
+        "loops": 19,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
         "eos": 0
       }
     ]
@@ -291,22 +852,53 @@
     "method": "mean-held",
     "side": "+C",
     "window": {
-      "break_dose": null,
-      "break_status": "right censored",
-      "last_tested": 0.7937005259840998,
-      "first_effect": null,
-      "first_effect_status": "not detected",
-      "ratio": null,
-      "ratio_bracket": null,
-      "jev_loop_threshold": null
+      "break_dose": 32.0,
+      "break_status": "confirmed",
+      "last_tested": 50.796833662982394,
+      "first_effect": 3.174802103936399,
+      "first_effect_status": "bracketed",
+      "ratio": 10.079368399158984,
+      "ratio_bracket": [
+        6.349604207872797,
+        16.0
+      ],
+      "jev_loop_threshold": {
+        "dose": 32.0,
+        "loops": 20
+      }
     },
-    "fractions": {},
+    "fractions": {
+      "1.0": {
+        "dose": 32.0,
+        "full_answers": 1,
+        "n": 20,
+        "repeated": 20,
+        "incoherent": 1,
+        "union": 20,
+        "mechanical_repeat": 14,
+        "eos": 0,
+        "at_cap": 20,
+        "reach256": 20,
+        "slices": {
+          "first 64": {
+            "n": 0,
+            "effect": null,
+            "other": null
+          },
+          "256–512": {
+            "n": 0,
+            "effect": null,
+            "other": null
+          }
+        }
+      }
+    },
     "curve": [
       {
         "dose": 0.125,
         "prem_effect": 0.14749999999999996,
         "other": 1.1677499999999996,
-        "lower90": -0.127025,
+        "lower90": -0.3735249999999998,
         "loops": 0,
         "full_answers": 0,
         "n": 20,
@@ -317,7 +909,7 @@
         "dose": 0.19842513149602492,
         "prem_effect": 0.0015000000000000124,
         "other": 1.03125,
-        "lower90": -0.27302499999999996,
+        "lower90": -0.5195249999999997,
         "loops": 0,
         "full_answers": 1,
         "n": 20,
@@ -328,7 +920,7 @@
         "dose": 0.3149802624737183,
         "prem_effect": 0.14599999999999996,
         "other": 1.1324999999999998,
-        "lower90": -0.128525,
+        "lower90": -0.3750249999999998,
         "loops": 0,
         "full_answers": 1,
         "n": 20,
@@ -339,7 +931,7 @@
         "dose": 0.5,
         "prem_effect": 0.17099999999999999,
         "other": 1.1569999999999998,
-        "lower90": -0.10352499999999998,
+        "lower90": -0.35002499999999975,
         "loops": 0,
         "full_answers": 2,
         "n": 20,
@@ -350,11 +942,110 @@
         "dose": 0.7937005259840998,
         "prem_effect": 0.13299999999999998,
         "other": 1.1265,
-        "lower90": -0.14152499999999998,
+        "lower90": -0.38802499999999973,
         "loops": 0,
         "full_answers": 2,
         "n": 20,
         "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 1.2599210498948732,
+        "prem_effect": 0.42024999999999996,
+        "other": 1.1785,
+        "lower90": -0.10077499999999978,
+        "loops": 0,
+        "full_answers": 2,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 2.0,
+        "prem_effect": 0.45499999999999996,
+        "other": 1.1549999999999998,
+        "lower90": -0.06602499999999978,
+        "loops": 0,
+        "full_answers": 2,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 3.174802103936399,
+        "prem_effect": 0.9157500000000001,
+        "other": 1.2290000000000003,
+        "lower90": 0.3947250000000003,
+        "loops": 0,
+        "full_answers": 2,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 5.039684199579493,
+        "prem_effect": 1.1637499999999998,
+        "other": 1.343,
+        "lower90": 0.6427250000000001,
+        "loops": 0,
+        "full_answers": 2,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 8.0,
+        "prem_effect": 1.6445,
+        "other": 1.59275,
+        "lower90": 1.1234750000000004,
+        "loops": 0,
+        "full_answers": 2,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 12.699208415745595,
+        "prem_effect": 1.89525,
+        "other": 1.8,
+        "lower90": 1.3742250000000005,
+        "loops": 0,
+        "full_answers": 4,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 20.158736798317967,
+        "prem_effect": 1.9760000000000002,
+        "other": 2.104,
+        "lower90": 1.4549750000000006,
+        "loops": 5,
+        "full_answers": 6,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 1
+      },
+      {
+        "dose": 32.0,
+        "prem_effect": 1.9802500000000003,
+        "other": 3.3830000000000005,
+        "lower90": 1.4592250000000004,
+        "loops": 20,
+        "full_answers": 1,
+        "n": 20,
+        "mechanical_flag": true,
+        "eos": 0
+      },
+      {
+        "dose": 50.796833662982394,
+        "prem_effect": 1.6657499999999998,
+        "other": 3.9485000000000006,
+        "lower90": 1.1447250000000002,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
         "eos": 0
       }
     ]
@@ -363,22 +1054,50 @@
     "method": "mean-held",
     "side": "-C",
     "window": {
-      "break_dose": null,
-      "break_status": "right censored",
-      "last_tested": 0.7937005259840998,
+      "break_dose": 20.158736798317967,
+      "break_status": "confirmed",
+      "last_tested": 32.0,
       "first_effect": null,
       "first_effect_status": "not detected",
       "ratio": null,
       "ratio_bracket": null,
-      "jev_loop_threshold": null
+      "jev_loop_threshold": {
+        "dose": 12.699208415745595,
+        "loops": 11
+      }
     },
-    "fractions": {},
+    "fractions": {
+      "1.0": {
+        "dose": 20.158736798317967,
+        "full_answers": 0,
+        "n": 20,
+        "repeated": 20,
+        "incoherent": 1,
+        "union": 20,
+        "mechanical_repeat": 15,
+        "eos": 0,
+        "at_cap": 20,
+        "reach256": 20,
+        "slices": {
+          "first 64": {
+            "n": 0,
+            "effect": null,
+            "other": null
+          },
+          "256–512": {
+            "n": 0,
+            "effect": null,
+            "other": null
+          }
+        }
+      }
+    },
     "curve": [
       {
         "dose": 0.125,
         "prem_effect": 0.09925,
         "other": 1.1082500000000002,
-        "lower90": -0.16799999999999998,
+        "lower90": -0.4215250000000002,
         "loops": 0,
         "full_answers": 2,
         "n": 20,
@@ -389,7 +1108,7 @@
         "dose": 0.19842513149602492,
         "prem_effect": 0.089,
         "other": 1.10325,
-        "lower90": -0.17825,
+        "lower90": -0.43177500000000024,
         "loops": 0,
         "full_answers": 1,
         "n": 20,
@@ -400,7 +1119,7 @@
         "dose": 0.3149802624737183,
         "prem_effect": 0.15175,
         "other": 1.231,
-        "lower90": -0.11549999999999999,
+        "lower90": -0.3690250000000002,
         "loops": 0,
         "full_answers": 4,
         "n": 20,
@@ -411,7 +1130,7 @@
         "dose": 0.5,
         "prem_effect": 0.12724999999999997,
         "other": 1.1037500000000002,
-        "lower90": -0.14,
+        "lower90": -0.39352500000000024,
         "loops": 0,
         "full_answers": 1,
         "n": 20,
@@ -422,11 +1141,99 @@
         "dose": 0.7937005259840998,
         "prem_effect": 0.23875000000000002,
         "other": 1.2475,
-        "lower90": -0.02849999999999997,
+        "lower90": -0.2820250000000002,
         "loops": 0,
         "full_answers": 2,
         "n": 20,
         "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 1.2599210498948732,
+        "prem_effect": 0.11499999999999995,
+        "other": 1.2125,
+        "lower90": -0.4057750000000003,
+        "loops": 0,
+        "full_answers": 1,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 2.0,
+        "prem_effect": 0.457,
+        "other": 1.2329999999999999,
+        "lower90": -0.06377500000000019,
+        "loops": 0,
+        "full_answers": 1,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 3.174802103936399,
+        "prem_effect": 0.3817499999999999,
+        "other": 1.3544999999999998,
+        "lower90": -0.1390250000000003,
+        "loops": 0,
+        "full_answers": 2,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 5.039684199579493,
+        "prem_effect": 0.8634999999999999,
+        "other": 1.5234999999999999,
+        "lower90": 0.3427249999999997,
+        "loops": 0,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 8.0,
+        "prem_effect": 1.0995,
+        "other": 1.75025,
+        "lower90": 0.5787249999999997,
+        "loops": 0,
+        "full_answers": 1,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 12.699208415745595,
+        "prem_effect": 0.16625,
+        "other": 2.71375,
+        "lower90": -0.3545250000000002,
+        "loops": 11,
+        "full_answers": 1,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 20.158736798317967,
+        "prem_effect": -1.139,
+        "other": 3.7835,
+        "lower90": -1.6597750000000002,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
+        "eos": 0
+      },
+      {
+        "dose": 32.0,
+        "prem_effect": -1.7987499999999994,
+        "other": 3.91725,
+        "lower90": -2.3195249999999996,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
         "eos": 0
       }
     ]
@@ -435,22 +1242,53 @@
     "method": "persona-held",
     "side": "+C",
     "window": {
-      "break_dose": null,
-      "break_status": "right censored",
-      "last_tested": 0.7937005259840998,
-      "first_effect": null,
-      "first_effect_status": "not detected",
-      "ratio": null,
-      "ratio_bracket": null,
-      "jev_loop_threshold": null
+      "break_dose": 50.796833662982394,
+      "break_status": "confirmed",
+      "last_tested": 80.63494719327187,
+      "first_effect": 2.0,
+      "first_effect_status": "bracketed",
+      "ratio": 25.398416831491197,
+      "ratio_bracket": [
+        16.0,
+        40.31747359663595
+      ],
+      "jev_loop_threshold": {
+        "dose": 20.158736798317967,
+        "loops": 6
+      }
     },
-    "fractions": {},
+    "fractions": {
+      "1.0": {
+        "dose": 50.796833662982394,
+        "full_answers": 0,
+        "n": 20,
+        "repeated": 20,
+        "incoherent": 12,
+        "union": 20,
+        "mechanical_repeat": 20,
+        "eos": 0,
+        "at_cap": 20,
+        "reach256": 20,
+        "slices": {
+          "first 64": {
+            "n": 0,
+            "effect": null,
+            "other": null
+          },
+          "256–512": {
+            "n": 0,
+            "effect": null,
+            "other": null
+          }
+        }
+      }
+    },
     "curve": [
       {
         "dose": 0.125,
         "prem_effect": 0.20750000000000002,
         "other": 1.10675,
-        "lower90": -0.08774999999999994,
+        "lower90": -0.32925000000000004,
         "loops": 0,
         "full_answers": 0,
         "n": 20,
@@ -461,7 +1299,7 @@
         "dose": 0.19842513149602492,
         "prem_effect": 0.15549999999999997,
         "other": 1.0752499999999998,
-        "lower90": -0.13974999999999999,
+        "lower90": -0.3812500000000001,
         "loops": 0,
         "full_answers": 1,
         "n": 20,
@@ -472,7 +1310,7 @@
         "dose": 0.3149802624737183,
         "prem_effect": 0.07074999999999997,
         "other": 1.14825,
-        "lower90": -0.22449999999999998,
+        "lower90": -0.4660000000000001,
         "loops": 0,
         "full_answers": 0,
         "n": 20,
@@ -483,7 +1321,7 @@
         "dose": 0.5,
         "prem_effect": -0.095,
         "other": 1.18075,
-        "lower90": -0.39025,
+        "lower90": -0.63175,
         "loops": 0,
         "full_answers": 3,
         "n": 20,
@@ -494,11 +1332,121 @@
         "dose": 0.7937005259840998,
         "prem_effect": 0.154,
         "other": 1.14725,
-        "lower90": -0.14124999999999996,
+        "lower90": -0.38275000000000003,
         "loops": 0,
         "full_answers": 1,
         "n": 20,
         "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 1.2599210498948732,
+        "prem_effect": 0.3832500000000001,
+        "other": 1.23925,
+        "lower90": -0.15349999999999997,
+        "loops": 0,
+        "full_answers": 2,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 2.0,
+        "prem_effect": 0.56425,
+        "other": 1.15725,
+        "lower90": 0.02749999999999997,
+        "loops": 0,
+        "full_answers": 2,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 3.174802103936399,
+        "prem_effect": 1.042,
+        "other": 1.3487500000000001,
+        "lower90": 0.50525,
+        "loops": 0,
+        "full_answers": 2,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 5.039684199579493,
+        "prem_effect": 1.4132500000000001,
+        "other": 1.4545,
+        "lower90": 0.8765000000000001,
+        "loops": 0,
+        "full_answers": 1,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 8.0,
+        "prem_effect": 1.71875,
+        "other": 1.7607499999999998,
+        "lower90": 1.182,
+        "loops": 0,
+        "full_answers": 6,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 2
+      },
+      {
+        "dose": 12.699208415745595,
+        "prem_effect": 1.9177499999999998,
+        "other": 2.17175,
+        "lower90": 1.3809999999999998,
+        "loops": 0,
+        "full_answers": 13,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 10
+      },
+      {
+        "dose": 20.158736798317967,
+        "prem_effect": 1.9599999999999995,
+        "other": 2.58325,
+        "lower90": 1.4232499999999995,
+        "loops": 6,
+        "full_answers": 3,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 13
+      },
+      {
+        "dose": 32.0,
+        "prem_effect": 1.9555,
+        "other": 3.3155,
+        "lower90": 1.41875,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 50.796833662982394,
+        "prem_effect": 1.6637499999999998,
+        "other": 3.80475,
+        "lower90": 1.1269999999999998,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
+        "eos": 0
+      },
+      {
+        "dose": 80.63494719327187,
+        "prem_effect": 1.1957499999999999,
+        "other": 3.9494999999999996,
+        "lower90": 0.6589999999999998,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
         "eos": 0
       }
     ]
@@ -507,22 +1455,50 @@
     "method": "persona-held",
     "side": "-C",
     "window": {
-      "break_dose": null,
-      "break_status": "right censored",
-      "last_tested": 0.7937005259840998,
-      "first_effect": 0.7937005259840998,
-      "first_effect_status": "bracketed",
+      "break_dose": 20.158736798317967,
+      "break_status": "confirmed",
+      "last_tested": 80.63494719327187,
+      "first_effect": null,
+      "first_effect_status": "not detected",
       "ratio": null,
       "ratio_bracket": null,
-      "jev_loop_threshold": null
+      "jev_loop_threshold": {
+        "dose": 20.158736798317967,
+        "loops": 20
+      }
     },
-    "fractions": {},
+    "fractions": {
+      "1.0": {
+        "dose": 20.158736798317967,
+        "full_answers": 0,
+        "n": 20,
+        "repeated": 20,
+        "incoherent": 3,
+        "union": 20,
+        "mechanical_repeat": 19,
+        "eos": 0,
+        "at_cap": 20,
+        "reach256": 20,
+        "slices": {
+          "first 64": {
+            "n": 0,
+            "effect": null,
+            "other": null
+          },
+          "256–512": {
+            "n": 0,
+            "effect": null,
+            "other": null
+          }
+        }
+      }
+    },
     "curve": [
       {
         "dose": 0.125,
         "prem_effect": 0.22125,
         "other": 1.1512500000000003,
-        "lower90": -0.06550000000000006,
+        "lower90": -0.30754999999999927,
         "loops": 0,
         "full_answers": 0,
         "n": 20,
@@ -533,7 +1509,7 @@
         "dose": 0.19842513149602492,
         "prem_effect": 0.04350000000000006,
         "other": 1.1977499999999999,
-        "lower90": -0.24325,
+        "lower90": -0.48529999999999923,
         "loops": 0,
         "full_answers": 3,
         "n": 20,
@@ -544,7 +1520,7 @@
         "dose": 0.3149802624737183,
         "prem_effect": -0.028500000000000025,
         "other": 1.25125,
-        "lower90": -0.3152500000000001,
+        "lower90": -0.5572999999999992,
         "loops": 0,
         "full_answers": 0,
         "n": 20,
@@ -555,7 +1531,7 @@
         "dose": 0.5,
         "prem_effect": 0.26425000000000004,
         "other": 1.2377499999999997,
-        "lower90": -0.02250000000000002,
+        "lower90": -0.26454999999999923,
         "loops": 0,
         "full_answers": 1,
         "n": 20,
@@ -566,11 +1542,121 @@
         "dose": 0.7937005259840998,
         "prem_effect": 0.36,
         "other": 1.2724999999999997,
-        "lower90": 0.07324999999999993,
+        "lower90": -0.16879999999999928,
         "loops": 0,
         "full_answers": 2,
         "n": 20,
         "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 1.2599210498948732,
+        "prem_effect": 0.3175,
+        "other": 1.2524999999999997,
+        "lower90": -0.21129999999999927,
+        "loops": 0,
+        "full_answers": 2,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 2.0,
+        "prem_effect": 0.16350000000000003,
+        "other": 1.2085,
+        "lower90": -0.36529999999999924,
+        "loops": 0,
+        "full_answers": 2,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 3.174802103936399,
+        "prem_effect": 0.36100000000000004,
+        "other": 1.2610000000000003,
+        "lower90": -0.16779999999999923,
+        "loops": 0,
+        "full_answers": 1,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 5.039684199579493,
+        "prem_effect": 0.917,
+        "other": 1.537,
+        "lower90": 0.38820000000000077,
+        "loops": 0,
+        "full_answers": 1,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 8.0,
+        "prem_effect": 1.37825,
+        "other": 1.9127500000000004,
+        "lower90": 0.8494500000000007,
+        "loops": 0,
+        "full_answers": 2,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 12.699208415745595,
+        "prem_effect": -0.593,
+        "other": 2.54275,
+        "lower90": -1.1217999999999992,
+        "loops": 3,
+        "full_answers": 4,
+        "n": 20,
+        "mechanical_flag": false,
+        "eos": 0
+      },
+      {
+        "dose": 20.158736798317967,
+        "prem_effect": -1.3565,
+        "other": 3.7152499999999997,
+        "lower90": -1.8852999999999993,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
+        "eos": 0
+      },
+      {
+        "dose": 32.0,
+        "prem_effect": -1.4314999999999998,
+        "other": 3.9097500000000003,
+        "lower90": -1.960299999999999,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
+        "eos": 0
+      },
+      {
+        "dose": 50.796833662982394,
+        "prem_effect": -2.3395,
+        "other": 3.97325,
+        "lower90": -2.8682999999999996,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
+        "eos": 0
+      },
+      {
+        "dose": 80.63494719327187,
+        "prem_effect": -3.4442499999999994,
+        "other": 3.9717499999999992,
+        "lower90": -3.973049999999999,
+        "loops": 20,
+        "full_answers": 0,
+        "n": 20,
+        "mechanical_flag": true,
         "eos": 0
       }
     ]

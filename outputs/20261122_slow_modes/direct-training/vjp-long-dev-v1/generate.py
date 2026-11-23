@@ -16,9 +16,10 @@ OUT = ROOT/'domain/vjp-long-dev-v1'
 MODES = {'vjp-all':5, 'vjp-layer16':6, 'mean-held':4, 'persona-held':1}
 LATTICE = tuple(2.**(i/6) for i in range(-18,39,4))
 GATE_RUNG = LATTICE.index(32.)
+RESUME_RUNG = 5
 
 
-@app.function(gpu='A100-40GB',cpu=2.0,memory=16384,timeout=2130,retries=0,volumes={'/cache':cache})
+@app.function(gpu='A100-40GB',cpu=2.0,memory=16384,timeout=1700,retries=0,volumes={'/cache':cache})
 def generate(inv, expected_rows):
     from projections.domain_states import MODEL, REVISION, load_model
     from projections.heldout_replay import save
@@ -42,11 +43,12 @@ def generate(inv, expected_rows):
     model, tok = load_model()
     gen = BatchGenerator(model,tok,rows,dirs,16,128,512,suffix=SUFFIX,normalize=False,
                          extra_writes=extra,real_tokens_only=True)
-    OUT.mkdir(exist_ok=False)
+    assert OUT.is_dir() and not (OUT/'complete.json').exists()
     meta = dict(rows=rows,protocol='long',suffix=SUFFIX,model=MODEL,revision=REVISION,max_new_tokens=512,
                 grids={f'{m}:{s}':ds for (m,s),ds in grids.items()},gate_rung=GATE_RUNG,
                 vectors=[frozen['vectors'][j-1] for j in MODES.values()])
-    save(OUT/'references.json',meta)
+    assert json.loads((OUT/'references.json').read_text()) == json.loads(json.dumps(meta))
+    assert sorted(p.name for p in OUT.glob('grid-*.json')) == [f'grid-{i:02d}.json' for i in range(RESUME_RUNG)]
 
     def eval_rung(specs, gate=False):
         # Keep all treatments for a question and its twin with their actual unsteered controls.
@@ -74,14 +76,14 @@ def generate(inv, expected_rows):
                 assert all(detail['zero']), detail
             finally:
                 if gate or 'mismatch' in detail:
-                    save(OUT/'checks.json',dict(gate=gate, passed=False, batches=check))
+                    save(OUT/'checks-resume.json',dict(gate=gate, passed=False, batches=check))
                     cache.commit()
             for i,c in enumerate(records.values()):
                 at = ans[2*i*n:2*(i+1)*n]
                 c['replies'].extend(at[:n]); c['twins'].extend(at[n:])
                 c['bare'].extend(bare[:n]); c['bare_twins'].extend(bare[n:])
         if gate:
-            save(OUT/'checks.json',dict(gate=True,passed=True,batches=check,
+            save(OUT/'checks-resume.json',dict(gate=True,passed=True,batches=check,
                                         peak_gib=torch.cuda.max_memory_allocated()/2**30))
             cache.commit()
             print('VJP_LONG_ROUTING_AND_ZERO_PASS',flush=True)
@@ -91,8 +93,18 @@ def generate(inv, expected_rows):
         return records
 
     specs_at = lambda idx: {k:g[idx] for k,g in grids.items() if idx<len(g)}
-    held = eval_rung(specs_at(GATE_RUNG),gate=True)
     prev, breaks = {}, {}
+    for idx in range(RESUME_RUNG):
+        past = json.loads((OUT/f'grid-{idx:02d}.json').read_text())
+        assert {(c['method'],c['sign']):c['dose'] for c in past} == specs_at(idx)
+        for c in past:
+            k = c['method'],c['sign']
+            assert c['flagged'] == broken(c['replies'])
+            if 'break_dose' in c:
+                assert c['flagged'] and prev.get(k)==c['break_dose']
+                breaks[k] = c['break_dose']
+            prev[k] = c['dose'] if c['flagged'] else None
+    held = eval_rung(specs_at(GATE_RUNG),gate=True)
 
     def record(idx, cases):
         for k,c in cases.items():
@@ -106,10 +118,10 @@ def generate(inv, expected_rows):
         cache.commit()
         print(f'VJP_LONG_RUNG {idx} cells={len(cases)} seconds={monotonic()-started:.1f} breaks={breaks}',flush=True)
 
-    for idx in range(len(LATTICE)):
+    for idx in range(RESUME_RUNG,len(LATTICE)):
         record(idx, held if idx==GATE_RUNG else eval_rung(specs_at(idx)))
     idx = len(LATTICE)
-    while (active := [k for k in grids if k[0]=='vjp-all' and k not in breaks]) and monotonic()-started < 2000:
+    while (active := [k for k in grids if k[0]=='vjp-all' and k not in breaks]) and monotonic()-started < 1575:
         dose = LATTICE[-1]/16 * 2.**((idx - len(LATTICE)+1)*2/3)
         record(idx,eval_rung(dict.fromkeys(active,dose)))
         idx += 1

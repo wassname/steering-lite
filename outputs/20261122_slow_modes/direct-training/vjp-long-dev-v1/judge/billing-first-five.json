@@ -1,0 +1,36 @@
+{
+  "before": {
+    "http": 200,
+    "utc": "2026-11-23T06:50:32.118031+00:00",
+    "usage": 6.304370336,
+    "usage_monthly": 6.304370336,
+    "limit": 50,
+    "limit_reset": "monthly",
+    "limit_remaining": 43.695629664
+  },
+  "attempt_before": {
+    "http": 200,
+    "utc": "2026-11-23T06:50:32.118031+00:00",
+    "usage": 6.304370336,
+    "usage_monthly": 6.304370336,
+    "limit": 50,
+    "limit_reset": "monthly",
+    "limit_remaining": 43.695629664
+  },
+  "request_count": 2802,
+  "main_cache_hits": 436,
+  "after": {
+    "http": 200,
+    "utc": "2026-11-23T06:52:48.915626+00:00",
+    "usage": 6.525538556,
+    "usage_monthly": 6.525538556,
+    "limit": 50,
+    "limit_reset": "monthly",
+    "limit_remaining": 43.474461444
+  },
+  "usage_delta": 0.22116822000000003,
+  "attempt_request_cost": 0.23533364399999998,
+  "cumulative_request_cost": 0.23533364399999998,
+  "remaining_requests": 0,
+  "per_call_reserve": 0.000881328
+}
