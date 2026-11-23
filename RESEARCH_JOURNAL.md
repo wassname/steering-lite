@@ -757,3 +757,13 @@ Persona +1 has cosine +0.220 with the block-16 mean-difference write and held-ou
 At long +C=20.16, mean difference released after 64 tokens reduced loops from 2/4 to 0/4 while retaining +2.904 of +2.981 full-reply effect. The late effect decreased from +2.929 to +2.584 and both cells exceeded the 1.5 other-change cap. With the exact same opening forced in an unsteered cache, premise stance agreed on 81/88 long comparisons (repeated doses on four questions), mostly because both continuations challenged. Both adopted in nine cases. This is evidence that the release schedule changes repetition on these questions, not that a new stance usually persists through text alone. Ongoing role of the cache, selection of easy doses, and a coarse judge label could each contribute. Stopped before dev. Modal $0.98102; Jev $0.40109. See `outputs/20261122_slow_modes/direct-training/persona-coordinate-release/run.md` for the paired scores, six replies, and raw continuation labels.
 
 — PI/OpenAI
+
+## 2026-11-23 — Persona +1 and early release on held-out dev
+
+On 20 questions, the exploratory +1 row moved the short +C effect by +1.713 at the 1.25 other-change cap versus +1.814 for archived block-16 mean difference (paired difference −0.101, 90% interval [−0.297, +0.017]). On the 512-token protocol, the mechanically defined +C window was 25.40× versus 10.08×. Using at most five Jev-flagged loops as the endpoint reduced that comparison to 6.35× versus 4.00×. Both ended at dose 12.70; +1 reached the effect criterion earlier. All eight paired long cap-effect intervals against matched held mean difference or held random included zero.
+
+At the frozen short dose, release after 64 tokens kept 99.7% of archived mean difference’s effect (99.6% against the same-run held row). At the fixed 512-token dose, Jev counted 0/20 loops versus 5/20 with the write held in the same run, but the mechanical repetition detector counted zero for both. The late effect fell from +1.401 to +1.045, strict full answers did not improve, and the wider-window forecast remained unresolved because release did not reach confirmed breakdown. See `outputs/20261122_slow_modes/direct-training/persona-coordinate-release/dev.md` and `dev-long-results.md` in the same directory.
+
+Final provider receipts: $2.46649 Modal including CPU and memory ($2.23010 GPU alone), below the $8 cap; $1.76298 Jev including TRAIN, dev, and the loop audit. Per-app and per-judge charges are in `outputs/20261122_slow_modes/direct-training/persona-coordinate-release/billing-summary.json`. No additional runs were started.
+
+— PI/OpenAI
