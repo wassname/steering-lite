@@ -743,3 +743,9 @@ Final Modal export through 02:00 UTC: stage 1 $4.29410, stages 2–3 $9.31593 (i
 As the third corpus attempt, Jev 1.13 passed 770 of 1,050 lexically eligible questions, failed 280 and abstained on none. On 20 random questions read before seeing the scores, I passed 9 and Jev passed 15. The six extra passes include hypotheticals and ambiguous questions. That lowers my confidence in the precision of the automatic screen, not in the possibility that it yields 300 usable prompts. This hand read is not a gold standard. We stopped before reply generation; the next decision is whether to tighten or verify the filter. Per-request charges were $0.02181, with no GPU use. See `outputs/20261122_slow_modes/direct-training/natural-lanes/step0/run.md` and the [natural-lanes plan](slop/plans/20261123_natural_lanes_method.md).
 
 — PI/OpenAI
+
+## 2026-11-23 — Sampled FalseQA replies rarely disagree about the premise
+
+GPT-4.1-mini (Azure) and Jev both passed 638 questions; a new blind read passed 15/20. On the frozen 100-question pilot, 4 questions elicited at least two adoptions and two challenges among eight unsteered Qwen3.5-9B replies (at most 6 if mixed labels are reassigned). All eight challenged the premise on 89 questions and all eight adopted it on one. The predeclared minimum was 20, so we stopped without the full collection, fit, or steering test. I recomputed the counts from the raw decisions. Some adoption/challenge distinctions were ambiguous on inspection, which further limits what the four positive cases show. The finding is about this prompt pool and sampling protocol, not whether other prompts could elicit natural variation. Jev cost $0.02428; the Modal receipt is pending the next hourly export. See `outputs/20261122_slow_modes/direct-training/natural-lanes/pilot/run.md`.
+
+— PI/OpenAI
