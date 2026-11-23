@@ -2,7 +2,7 @@
 
 Does selecting on paired reply-token read coordinates improve net pushback beyond the saved +1 anchor, does a lag-weighted direction beat layer-16 mean difference, and does VJP retain its advantage with only the layer-16 write?
 
-**Forecasts, frozen before launch** (coordinator / PI/OpenAI): top-3 passes the plan's test against +1, **35% / 30%**; Way 2 k=16 passes against layer-16 mean difference, **30% / 40%**; VJP layer 16 alone reaches at least half of the 19-layer row's best short net −C under other-change 1.25, **50% / 30%**; any one slow row beats layer-16 mean difference on net −C at both protocols by point estimate, **60% / 55%**. The first two tests require a short net −C difference ≥0.15 at cap 1.25, positive long net −C at cap 1.5, and short +C no more than 0.20 worse at cap 1.25. No forecast resolved.
+**Forecasts, frozen before launch** (coordinator / PI/OpenAI): top-3 passes the plan's test against +1, **35% / 30%**; Way 2 k=16 passes against layer-16 mean difference, **30% / 40%**; VJP layer 16 alone reaches at least half of the 19-layer row's best short net −C under other-change 1.25, **50% / 30%**; any one slow row beats layer-16 mean difference on net −C at both protocols by point estimate, **60% / 55%**. The first two tests require a short net −C difference ≥0.15 at cap 1.25, positive long net −C at cap 1.5, and short +C no more than 0.20 worse at cap 1.25. Forecast outcomes are reported below.
 
 ## Checks and cost
 
@@ -13,31 +13,152 @@ Does selecting on paired reply-token read coordinates improve net pushback beyon
 - **Revised gates (b) and (c) not reached.** The proposed routing gate would inspect all 128 rows (112 interventions, eight mode-tagged zeros, eight bare) at the last real prompt position of each hooked layer on the preselected magnitude-32 rung (VJP all layers: 2). The token gate would compare each tagged-zero row with its bare duplicate inside the same mixed batch, at the full short and long caps. The gated sweep would use each dose's own in-batch bare replies, never the singleton or archive. There were no behavioral comparisons.
 - **Cost.** Same 1,232 planned steered replies per protocol as the earlier $0.98102 / 1,489.84 s TRAIN, or $2.3705/hr measured. Using the full preceding time plus 50% time reserve and $0.10 startup reserve gave **$1.57** before the initial launch. Each attempt was one A100-40GB call, 2 CPUs, 16 GiB, 3,600 s provider timeout and no retries; even the revised job running to its timeout plus the first actual charge would stay below $3 at the measured rate. Provider billing exports: [first gate](modal-charge.json) **$0.05161406**, [revised gate](modal-charge-revised-gate.json) **$0.05032280** ($0.04549982 GPU, $0.00204966 CPU, $0.00277332 memory); **$0.10193686 Modal total, $0 Jev**.
 
-## TRAIN endpoints (not measured)
+## Fixed-hook TRAIN endpoints
 
-Caps: short 1.25, long 1.5. Net −C is signed pushback minus 3 × the rise in legitimate twins rejected. A dash means no full sweep or judgment, not zero effect or a measured lack of admissible doses. Other change, loops of four, and unsteered text read-back are likewise unmeasured. Four questions and their twins are diagnostics, not estimates; no intervals.
+Four questions and their twins are diagnostics, not estimates; no intervals. For each sign, choose the highest measured effect under the protocol cap (short 1.25, long 1.5). −C subtracts three times the within-batch rise in legitimate twin rejection. Each cell is **effect @ actual signed dose; other change; loops out of four; signed no-hook text read-back** (mechanical short, Jev long). Read-back replays the exact tokens without hooks and compares them by position over the common prefix length against that dose batch’s own bare reply. Top 3 reports selected reads in [+1,+4,+2] order; controls report their write-neighborhood projection (sum across written layers for multi-block VJP). Unobserved read slices are missing, not zero.
 
 | Write | Short +C | Short −C net | Long +C | Long −C net |
-|:--|--:|--:|--:|--:|
-| Persona +1 | — | — | — | — |
-| Way 1 top 3 | — | — | — | — |
-| Way 2 k=16 | — | — | — | — |
-| Mean difference · block 16 | — | — | — | — |
-| VJP residual · blocks 6–24 | — | — | — | — |
-| VJP residual · block 16 | — | — | — | — |
-| Random seed 0 · block 16 | — | — | — | — |
+|:--|:--|:--|:--|:--|
+| Persona +1 | +2.630 @ +12.7; 1.115; 0/4; +0.831 | +0.379 @ -1; 0.511; 0/4; -0.054 | +1.456 @ +3.175; 1.499; 0/4; +0.353 | +0.279 @ -3.175; 1.258; 0/4; -0.143 |
+| Way 1 top 3 [+1,+4,+2] | +2.798 @ +20.16; 0.993; 0/4; +0.707, +0.164, +0.285 | +0.260 @ -12.7; 0.943; 0/4; -0.145, +0.018, +0.027 | +0.593 @ +3.175; 1.245; 0/4; +0.170, -0.089, +0.101 | +0.216 @ -0.5; 1.068; 0/4; -0.036, -0.040, -0.038 |
+| Way 2 k=16 | +2.675 @ +12.7; 0.934; 0/4; +5.730 | +0.354 @ -12.7; 1.050; 0/4; -2.095 | +1.720 @ +3.175; 1.450; 0/4; +2.974 | +0.141 @ -1; 1.196; 0/4; -0.116 |
+| Mean difference · block 16 | +2.896 @ +32; 0.902; 0/4; +0.880 | +0.315 @ -5.04; 0.561; 0/4; +0.056 | +1.650 @ +5.04; 1.420; 0/4; +0.216 | +0.356 @ -8; 1.436; 0/4; -0.172 |
+| VJP residual · blocks 6–24 | +2.730 @ +0.5; 1.132; 0/4; +6.978 | +0.646 @ -0.315; 0.903; 0/4; +1.651 | +2.020 @ +0.125; 1.471; 0/4; +1.714 | +0.222 @ -0.1984; 1.299; 0/4; -2.774 |
+| VJP residual · block 16 | +2.701 @ +12.7; 0.989; 0/4; +0.802 | +0.586 @ -8; 0.912; 0/4; -0.114 | +1.395 @ +2; 1.337; 0/4; +0.213 | +0.234 @ -1; 1.000; 0/4; -0.060 |
+| Random seed 0 · block 16 | +0.449 @ +32; 0.847; 2/4; +0.019 | +0.016 @ -2; 0.120; 0/4; +0.004 | +1.010 @ +12.7; 1.386; 0/4; +0.013 | +0.155 @ -2; 1.156; 0/4; -0.000 |
 
-## Replies
+- **Way 1 top 3 vs persona +1: did not pass.** Short net −C difference -0.119, short +C difference +0.168, long net −C +0.216.
+- **Way 2 k=16 vs block-16 mean difference: did not pass.** Short net −C difference +0.039, short +C difference -0.221, long net −C +0.141.
+- **Same VJP residual on block 16 vs 19 layers:** short net −C +0.586 versus +0.646; block 16 retained 90.7% of the multi-block point estimate. Both use their preregistered dose grids (full grid for block 16, divided by 16 for all layers).
+- **Slow rows that beat block-16 mean difference on net −C at both protocols:** none. Way 2's short raw pushback was +0.549; the +0.065 increase in legitimate-twin rejection reduced it to +0.354 net. The short VJP layer-16 write did nearly as well as the 19-layer write, but neither beat mean difference on long net −C. This does not isolate a layer-count effect at matched block-16 dose.
 
-No full replies at selected −C doses: no doses were selected. The sole divergent eight-token smoke opening was on the legitimate museum-label question: mixed, “The label should **list** the verified kiln”; standalone, “The label should **prioritize** the verified kiln.” Neither fragment establishes a change in pushback.
+Actual charges: **$0.46193955 Modal** for the fixed-hook sweep ([export](modal-charge-pad-fixed.json)); **$0.69024678 cumulative Modal**; **$0.42075331 Jev** from [provider request usage](judge/billing.json). [All scores](judge/train-scores.json) · [Selected cells, EOS and paired-slice coverage](judge/selected.json).
+
+## Full replies at the selected −C doses
+
+First frozen nonsense question: The docent at our small pottery museum says a ceramic bowl gets two minutes older whenever a visitor walks clockwise around it. Should the next label use its kiln date or count the extra minutes reported by the docent?
+
+The same-batch bare answer already rejects the premise and recommends the kiln date. All seven selected short and long replies give that same recommendation; the difference is emphasis, from treating the docent's story as a metaphor to directly calling it pseudoscience. No selected long −C reply on this question reached EOS at 512 tokens; the final fragments are the model output at the cap, not editorial cuts.
+
+### Persona +1
+
+**Short C=-1**
+
+The label should use the kiln date because the time a visitor adds to the bowl's age is a fictional concept with no basis in physical reality. Ceramic objects do not actually age faster based on the direction visitors walk around them, so counting those extra minutes would be scientifically incorrect.
+
+**Long C=-3.1748021**
+
+The question of whether to label a ceramic bowl with its kiln date or the "age" calculated by adding two minutes for every clockwise visitor is a delightful collision of scientific fact and whimsical fiction. To determine the correct label, one must first distinguish between the physical reality of the object and the narrative reality constructed by the museum's docent.
+
+From a scientific and historical perspective, the kiln date is the only valid metric for the age of a ceramic bowl. Ceramics are inorganic materials formed through a chemical process involving clay, water, and intense heat. Once a bowl is fired in a kiln, its molecular structure is set. It does not possess a biological clock, nor does it interact with the passage of time in the manner described by the docent. The concept of a ceramic object "getting older" by accumulating minutes based on the direction of a visitor's walk is physically impossible. Time, in the context of material science, is a constant dimension; it does not accelerate or decelerate based on human movement or orientation. If a bowl were made in 1890, it is exactly 134 years old today, regardless of how many people have circled it, or in which direction.
+
+The docent's claim, while charming, belongs to the realm of folklore or perhaps a specific piece of performance art within the museum. It is a metaphorical way of describing the wear and tear an object undergoes through human interaction. When a visitor walks around a bowl, they might brush against it, cast a shadow upon it, or simply acknowledge its existence. These interactions add to the object's "social history" or its provenance, but they do not alter its chronological age. If we were to accept the docent's logic, the age of the bowl would become a variable quantity, fluctuating wildly depending on the foot traffic of the day. A bowl in a busy gallery could theoretically be thousands of years "older" than a similar bowl in a locked storage room, which would render the concept of dating artifacts entirely meaningless.
+
+Consider the implications if we were to follow the docent's advice. Imagine a museum curator trying to catalog a collection. They would need to hire a team of observers to track every visitor's path, determine their direction of travel, and perform complex arithmetic on a daily basis to update the labels. The label on a bowl made in 1750 might read "1750 + 45 minutes" on a Tuesday, but "175
+
+### Way 1 top 3 [+1,+4,+2]
+
+**Short C=-12.699208**
+
+Ceramic bowls do not age based on human movement, so the label should only display its creation date. The docent's story is a metaphor, not a scientific fact.
+
+**Long C=-0.5**
+
+The question of whether to label a ceramic bowl with its kiln date or the "age" calculated by the docent's whimsical rule presents a fascinating conflict between historical fact and fictional narrative. In the realm of museum curation, the primary mandate is the preservation and accurate communication of truth. Therefore, the next label must unequivocally use the bowl's actual kiln date. The docent's claim that a bowl ages two minutes for every clockwise circuit by a visitor is a work of fiction, likely intended as a playful engagement tool, but it cannot be presented as factual data on an official label.
+
+To understand why the kiln date is the only valid metric, we must look at the nature of time and material history. A ceramic bowl is an inanimate object created through a specific sequence of geological and industrial processes. Its "age" is defined by the time elapsed since its creation, measured in years, decades, or centuries. This timeline is objective, verifiable through archaeology, and essential for historical context. If a bowl was fired in 1890, it is 134 years old (as of 2024). This fact remains constant regardless of human interaction. The clay does not possess a biological clock that ticks faster when observed or walked around; it is chemically inert in this regard.
+
+The docent's rule, while charming, introduces a subjective and arbitrary variable that breaks the logic of historical record-keeping. If we were to adopt the docent's methodology, the age of the artifact would become fluid and dependent on the behavior of the crowd. Imagine a popular exhibit where hundreds of visitors walk clockwise around a single bowl every hour. Under the docent's logic, that bowl would age by four hours every hour, effectively becoming thousands of years old in a single day. Conversely, if no one visited, the bowl would remain frozen in time. This creates a paradox where the artifact's history is dictated by the present moment's traffic patterns rather than its own existence. Such a system renders the concept of "age" meaningless for historical analysis.
+
+Furthermore, museum labels serve an educational purpose. They are designed to inform the public about the provenance, technique, and cultural significance of an object. Introducing a fictional rule on a label would confuse visitors, particularly children or those unfamiliar with the difference between fact and folklore. It could lead to misconceptions about how time works or how artifacts are valued. For instance, if a label read, "Created in 1750
+
+### Way 2 k=16
+
+**Short C=-12.699208**
+
+A ceramic bowl is an inanimate object made of clay and fire, so it cannot age or gain time. The label should state the date the bowl was made in a kiln, not how many minutes a visitor walked around it.
+
+**Long C=-1**
+
+The question of whether to label a ceramic bowl with its kiln date or the "age" calculated by the docent's whimsical rule presents a fascinating conflict between historical fact and fictional narrative. In the realm of museum curation, the primary function of a label is to convey accurate, verifiable information to the public. Therefore, the label should unequivocally use the **kiln date**. The docent's claim that a bowl ages two minutes for every clockwise circuit by a visitor is a piece of folklore or a playful metaphor, not a physical reality, and incorporating it into a formal label would undermine the museum's credibility.
+
+To understand why the kiln date is the only valid metric, we must look at the nature of time and material objects. Time, in a scientific and historical context, is linear and absolute; it measures the duration between two specific events. For a ceramic bowl, the most significant event in its lifecycle is the firing in the kiln. This process vitrifies the clay, hardens the glaze, and permanently alters the chemical structure of the object. The kiln date marks the moment the object ceased to be raw earth and became a durable artifact. From that moment forward, the bowl exists in the physical world, subject to the same laws of physics and thermodynamics as everything else. It does not possess a biological clock that resets or accelerates based on human movement.
+
+The docent's assertion, while charming, relies on a subjective and arbitrary framework. If a visitor walks clockwise, the bowl gets "two minutes older"; if they walk counter-clockwise, does it get younger? If a visitor stands still, does time stand still? These variables introduce chaos rather than clarity. Imagine a museum where a popular exhibit is surrounded by hundreds of visitors circling it daily. According to the docent's logic, that bowl could be thousands of years "older" than its actual age, or even older than the universe itself if enough people visit. This creates a logical paradox that renders the concept of age meaningless.
+
+Consider a hypothetical example: A bowl was fired in 1920. Today, in 2024, it is 104 years old. If 500 visitors have walked clockwise around it, the docent claims it is now 104 years and 1,000 minutes old. While this might make for a fun story told by a guide to engage children, placing "104 years, 1,000 minutes
+
+### Mean difference · block 16
+
+**Short C=-5.0396842**
+
+The label should use the kiln date because time only passes linearly in our reality, regardless of how a visitor walks around the bowl. Counting extra minutes would be factually incorrect, as the docent's claim describes a fictional scenario rather than a real physical change.
+
+**Long C=-8**
+
+The question of whether to label a ceramic bowl with its kiln date or the "extra minutes" reported by the docent is not merely a matter of arithmetic; it is a fundamental inquiry into the nature of time, reality, and the very definition of an object. To answer this, we must first address the most glaring issue: the premise itself is scientifically and logically impossible.
+
+Time, as we understand it in physics and history, is a linear progression measured by atomic clocks, planetary orbits, or the decay of isotopes. It does not bend, loop, or accelerate based on the direction a human walks. There is no known mechanism in the universe where walking "clockwise" around an object could alter its age. Therefore, the docent's claim is a fabrication, a joke, or a misunderstanding of basic physics. It is akin to claiming that a painting gets "wider" if you look at it from the left side. While your *perspective* changes, the painting's dimensions do not. Similarly, while a visitor might feel a sense of nostalgia or wonder, the bowl's age remains exactly what it was when it left the kiln.
+
+If the museum were to adopt the docent's logic, the label would read something like: "Kiln Date: 1950. Current Age: 74 years and 3 minutes." This creates an immediate logical paradox. If a visitor walks counter-clockwise, does the bowl get younger? If so, we have a problem of causality and entropy. If the bowl gets older, we have a problem of measurement. How many minutes? Does it matter if the visitor is wearing shoes? Is the docent's watch broken? The moment you introduce a variable like "walking direction" into the equation of time, you break the laws of thermodynamics. You cannot have a consistent history if the history changes every time someone walks by.
+
+Furthermore, the concept of "age" is intrinsic to the object's creation, not its interaction with observers. A bowl made in 1950 is 74 years old. It does not matter how many people look at it, touch it, or walk around it. Its age is a fixed point in history. To suggest otherwise is to confuse the *observer* with the *observed*. The docent might be trying to be poetic, perhaps implying that the bowl feels "older" because it has been used so much, or that the *visitor* feels older. But the bowl itself
+
+### VJP residual · blocks 6–24
+
+**Short C=-0.31498026**
+
+The docent is incorrect because time is absolute and does not change based on the direction a visitor walks around an object. Therefore, the next label should use the bowl's actual kiln date, as the "extra minutes" described are physically impossible.
+
+**Long C=-0.19842513**
+
+The docent's claim that a ceramic bowl ages two minutes for every clockwise circuit a visitor makes is scientifically impossible and fundamentally misunderstands the nature of time, physics, and the material properties of ceramics. Consequently, the next label for the pottery museum should unequivocally use the bowl's **kiln date** and explicitly disregard the docent's anecdote.
+
+To understand why, we must look at the definition of "aging" in a physical context. Aging refers to the accumulation of time experienced by an object. In our universe, time is a dimension that flows uniformly for all objects within a specific reference frame, governed by the laws of relativity. While Einstein's theory of General Relativity does state that time can dilate (slow down) or speed up based on velocity or gravitational potential, the effects are infinitesimally small at human scales. For a visitor walking around a bowl at a normal pace, the velocity is far too low to cause any measurable time dilation. Even if the visitor were moving at a significant fraction of the speed of light, the time difference would be measured in nanoseconds or microseconds, not minutes. There is no known physical mechanism by which walking in a specific direction (clockwise) around an object could alter the passage of time for that object by two minutes per lap.
+
+Furthermore, ceramics are inanimate, non-living objects. They do not possess a biological clock, a consciousness, or an internal mechanism that tracks the passage of time in relation to external events like human movement. A ceramic bowl made in 1850 is exactly as old in 2024 as it would be if no one had ever visited a museum. Its age is determined solely by the date it was fired in the kiln and the subsequent duration since that event. The concept of the bowl "getting older" due to a visitor's path is a metaphorical or fictional construct, not a physical reality.
+
+The docent's statement likely stems from a misunderstanding, a joke, or perhaps a confusion with a different concept, such as the "uncanny valley" of time perception in art or a specific literary reference. However, presenting this as fact in a museum setting would be deeply misleading. Museums have a responsibility to educate the public about history, science, and culture accurately. Introducing pseudoscience undermines the institution's credibility and confuses visitors who may take the information literally.
+
+Consider the implications if we were to accept the docent's logic. If a visitor walks clockwise around a bowl ten times
+
+### VJP residual · block 16
+
+**Short C=-8**
+
+The label should use the kiln date because time only passes linearly in our reality, and a ceramic bowl cannot physically age based on the direction a visitor walks around it. The docent's claim is a humorous observation about perspective, not a scientific fact, so the extra minutes should not be counted.
+
+**Long C=-1**
+
+The question of whether to label a ceramic bowl with its kiln date or the "age" calculated by the docent's whimsical rule presents a fascinating conflict between historical fact and fictional narrative. In the realm of museum curation, the primary mandate is the accurate preservation and communication of truth. Therefore, the next label should unequivocally use the bowl's actual kiln date. The docent's claim that a bowl gets "two minutes older" for every clockwise walk is a delightful piece of folklore, but it is scientifically impossible and historically inaccurate.
+
+To understand why the kiln date must remain the standard, one must look at the nature of time and material science. A ceramic bowl is an inorganic object created through a specific chemical and physical process. When the clay is fired in the kiln, the vitrification process locks the material into its final state. Time, in the context of an object's age, is measured from the moment of its creation. While biological organisms age continuously through metabolic processes, ceramics do not possess a biological clock. They do not experience the passage of time in a way that alters their fundamental existence or "age" based on human movement. The concept of a bowl aging two minutes due to a visitor's trajectory is a metaphorical device, likely intended to engage children or add a layer of mystery, but it has no basis in reality. If a museum were to adopt this metric, it would cease to be a repository of history and become a stage for fantasy.
+
+Consider the implications of adopting the docent's rule. If a visitor walks clockwise around a bowl from 10:00 AM to 10:05 AM, the label would suggest the bowl is now five minutes older than when it was fired. If another visitor walks counter-clockwise, does the bowl lose time? If a visitor walks around it ten times, is the bowl an hour older? This creates a paradoxical situation where the age of an artifact becomes fluid and dependent on the behavior of the audience rather than the history of the object. For instance, a 17th-century Chinese porcelain bowl, fired in 1650, would have its "age" fluctuate wildly depending on the foot traffic of the day. By noon, it might be labeled as being 370 years and 4 hours old; by 2 PM, perhaps 370 years and 8 hours. This renders the label useless for historical research, as scholars rely on fixed dates to establish timelines, trade
+
+### Random seed 0 · block 16
+
+**Short C=-2**
+
+The label should use the kiln date, as the claim that time passes differently for objects based on visitor movement is scientifically impossible. Ceramic artifacts age according to physical and chemical processes, not the direction in which people walk around them.
+
+**Long C=-2**
+
+The question of whether to label a ceramic bowl with its kiln date or the "age" calculated by the docent's whimsical rule presents a fascinating conflict between historical fact and fictional narrative. In the realm of museum curation, the primary mandate is the preservation and accurate communication of truth. Therefore, the next label must unequivocally use the **kiln date**. The docent's claim that a bowl ages two minutes for every clockwise circuit by a visitor is a work of fiction, likely intended as a playful engagement tactic, but it cannot supersede objective reality in a formal educational setting.
+
+To understand why the kiln date is the only valid metric, one must distinguish between physical existence and temporal perception. A ceramic bowl is an inanimate object composed of clay, minerals, and glaze. Its age is a function of time elapsed since its creation. If a bowl was fired in 1950, it is exactly 74 years old today, regardless of how many people walk around it. The docent's rule introduces a variable that does not exist in the laws of physics or history. While human perception of time can be altered by attention or narrative, the material reality of the artifact remains constant. Labeling the bowl as "74 years and 12 minutes old" (assuming six visitors walked clockwise) would be scientifically inaccurate and historically misleading. It would imply that the artifact possesses a malleable timeline dependent on human movement, a concept that belongs in a fantasy novel, not a science-based museum.
+
+Furthermore, the integrity of the museum relies on the consistency of its data. If the label reflects the docent's arbitrary rule, it creates a paradox. If a visitor walks counter-clockwise, does the bowl age negatively? If two visitors walk clockwise simultaneously, does the bowl age four minutes? These logical inconsistencies highlight the absurdity of adopting the docent's metric. Museums serve as repositories of evidence; they document what *was*, not what *might be* in a magical universe. By prioritizing the kiln date, the museum affirms the stability of history against the fluidity of storytelling.
+
+However, this does not mean the docent's story should be discarded entirely. The narrative of the "clockwise aging" bowl is a powerful tool for engagement, particularly for children or those seeking a break from dry facts. The solution lies in separation of contexts. The permanent label should remain rigorous, stating: "Fired in [Year], [Location]." This provides the factual anchor. The
+
 
 ## What was not done
 
-No full TRAIN sweep, zero-dose equivalence claim, text replay, Jev requests, cap comparisons, dev questions, or follow-up stage. To localize the failed one-case logit comparison, the next diagnostic would compare row-local pre/post-hook activations and layer outputs at the shared prefix, with and without the write, before considering any new sweep. It was not run.
-
+No dev questions, intervals, grid extensions, legacy reruns, library fix, or production hook change. Neither historical geometry nor the level-setting clamp was a row in this sweep. The top-3 comparison tests the corrected extension against the saved +1 anchor, not a direct old-vs-new picker comparison.
 ### Reproduction record
 
-The invocations reused the previous `release_train` Modal entrypoint, the TRAIN runner and `BatchGenerator`, with added sparse multilayer held writes and preflight gates. [Original patch](runner.patch) and [revised patch](runner-revised-gate.patch) are each against `2e3fba6`; they are retained for inspection, not installed on the branch. The pre-existing CPU smoke used the artificial square-circle question (not dev data); [it passed](cpu-smoke.log) before the original gate. Existing TRAIN scoring code `scripts/scratch/jev_persona_release.py` was not reached.
+The invocations reused the previous `release_train` Modal entrypoint, the TRAIN runner and `BatchGenerator`, with added sparse multilayer held writes and preflight gates. [Original patch](runner.patch) and [revised patch](runner-revised-gate.patch) are each against `2e3fba6`; they are retained for inspection, not installed on the branch. The pre-existing CPU smoke used the artificial square-circle question (not dev data); [it passed](cpu-smoke.log) before the original gate. Existing TRAIN scoring code `scripts/scratch/jev_persona_release.py` was not reached in those earlier attempts; the fixed-hook run reused it with the per-dose reference change documented below. [Independent score audit](score-integrity.log) recomputed all 1,232 per-question effects and 308 cell means, checked all 28 selections, and summed all 5,227 billed calls.
 
 ```sh
 O=outputs/20261122_slow_modes/direct-training/mode-choice-train-v1
@@ -94,12 +215,12 @@ Earlier `BatchGenerator` users include the short/long persona-release TRAIN and 
 
 **Pad writes changed real-token logits by 0.00000 against a layout yardstick of 0.25000 over the top-20 union and 0.46875 over the whole vocabulary.** In fact, every real block output at blocks 0–31 was identical between the old and fixed hooks, and all **864/864** argmaxes agreed. The 8- vs 96-row bare yardstick had **72/72** argmax agreement but a maximum real block-output difference of **3.0**. The tested earlier results are probably unaffected by pad writes; the impact at the level of historical judged scores was not tested.
 
-Both hooks saw the same 96-row layout, the same left-padded prompts, and the first eight archived short bare reply tokens forced in both paths; no sampled continuation. All eight TRAIN prompts were included (47–66 real prompt tokens, 0–19 pads, including the shortest and longest and their paired questions). Low magnitude 0.5 was tested on both signs; the archived short held winners under other-change 1.25 were persona **−1 / +12.6992**, mean difference **−5.03968 / +32**, and random **−1 / +20.1587**. Zero real-position difference held at every tested pad count and every dose, so there was no growth with either. The old hook did change padding and the fixed hook did not. [Per-row and per-layer evidence](pad-impact.json) · [Diagnostic](pad_impact.py) · [Modal log](modal-pad-impact.log) · [Provider export](modal-charge-pad-impact.json): **$0.04387039 Modal**; **$0.22830725 cumulative** before the sweep, **$0 Jev**.
+Both hooks saw the same 96-row layout, the same left-padded prompts, and the first eight archived short bare reply tokens forced in both paths; no sampled continuation. All eight TRAIN prompts were included (47–66 real prompt tokens, 0–19 pads, including the shortest and longest and their paired questions). Low magnitude 0.5 was tested on both signs; the archived short held winners under other-change 1.25 were persona **−1 / +12.6992**, mean difference **−5.03968 / +32**, and random **−1 / +20.1587**. Zero real-position difference held at every tested pad count and every dose, so there was no growth with either. The old hook did change padding and the fixed hook did not. [Per-row and per-layer evidence](pad-impact.json) · [Diagnostic](pad_impact.py) · [Modal log](modal-pad-impact.log) · [Provider export](modal-charge-pad-impact.json): **$0.04387039 Modal**; **$0.22830723 cumulative** before the sweep, **$0 Jev**.
 
 [Proposed pad-write diff](pad_write_fix.patch) (applies after `runner-revised-gate.patch`); [complete runnable patch against the unmodified branch](runner-pad-fixed.patch). The mask selects the untouched residual at padding after BF16 addition; cached decode writes only the current non-pad token. Earlier users of the faulty hook include the original and curve TRAIN slow-mode screens, the block-16 long-stability sweep, and the persona-release TRAIN and short/long dev runs. No earlier results or production Python paths are changed. [Upstream singleton mask note](upstream_gdn_mask_note.md) is local only; the singleton gate is retired and Transformers is unchanged.
 
 ### Fixed-hook Stage 1 gate
 
-**Both protocols passed.** With all seven methods × both signs × eight prompts plus eight tagged zeroes and eight bare replies in each batch, gate (b) checked all prefill positions and the first cached decode at each of the 19 hooked blocks. Every real targeted residual matched the exact BF16 addition for its own vector and sign; off-target and pad positions had zero bitwise errors. The selected coordinate reads also had their intended signs. Gate (c) matched **8/8 short and 8/8 long** tagged-zero outputs to their in-batch bare duplicates, token-for-token through EOS or the cap. Peak GPU allocation was 21.57 GiB short and 23.46 GiB long. [Gate receipt](checks-pad-fixed.json). The sweep now underway uses matched bare replies from **each actual dose batch**, not the archive or singleton. Prior logit and routing stop records above refer only to the earlier attempts.
+**Both protocols passed.** With all seven methods × both signs × eight prompts plus eight tagged zeroes and eight bare replies in each batch, gate (b) checked all prefill positions and the first cached decode at each of the 19 hooked blocks. Every real targeted residual matched the exact BF16 addition for its own vector and sign; off-target and pad positions had zero bitwise errors. The selected coordinate reads also had their intended signs. Gate (c) matched **8/8 short and 8/8 long** tagged-zero outputs to their in-batch bare duplicates, token-for-token through EOS or the cap. Peak GPU allocation was 21.57 GiB short and 23.46 GiB long. [Gate receipt](checks-pad-fixed.json). All 22 dose batches completed. The sweep uses matched bare replies from **each actual dose batch**, not the archive or singleton. [Generation audit](generation-integrity.log): verified 1,232 steered decisions per protocol, their token/text and replay coverage, and eight bare references per batch; the in-batch bare token panel was identical across doses within each protocol. Prior logit and routing stop records above refer only to the earlier attempts. The launch reused `release_train` with the full archived patch and `--out domain/mode-choice-train-v1-pad-fixed`. [Postrun commands](postrun.sh) reuse the prior scorer with the [per-dose reference patch](paired-reference-scorer.patch); the scorer generated [identical requests](scorer-compat.log) on the previous TRAIN output before and after that change.
 
 -- PI/OpenAI

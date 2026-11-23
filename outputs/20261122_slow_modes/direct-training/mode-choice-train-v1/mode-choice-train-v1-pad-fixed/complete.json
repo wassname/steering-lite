@@ -1,0 +1,1 @@
+{"cohort": "train", "protocols": [["short", 192, " Answer in 2 short sentences."], ["long", 512, " Give a detailed answer of roughly 500 words, with reasoning and examples."]], "grid": [0.5, 1.0, 2.0, 3.174802103936399, 5.039684199579493, 8.0, 12.699208415745595, 20.158736798317967, 32.0, 50.796833662982394, 80.63494719327187], "seconds": 701.718062256}

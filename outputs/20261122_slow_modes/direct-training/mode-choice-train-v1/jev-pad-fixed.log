@@ -1,0 +1,34 @@
+TRAIN only: 1232 matched bench replies, 0 exact-prefix diagnostics, 5227 unique requests.
+Required 5227 main cache 0 local cache 0 historical max cost {'control': 5.1114e-05, 'pair': 0.000110166}
+Before: {'http': 200, 'utc': '2026-11-23T06:25:04.166574+00:00', 'usage': 5.883617024, 'usage_monthly': 5.883617024, 'limit': 50, 'limit_reset': 'monthly', 'limit_remaining': 44.116382976}
+Rated 1/5227; new request cost $0.000128; key usage $5.883617
+Rated 193/5227; new request cost $0.022779; key usage $5.883617
+Rated 385/5227; new request cost $0.045370; key usage $5.909223
+Rated 577/5227; new request cost $0.067924; key usage $5.933105
+Rated 769/5227; new request cost $0.090427; key usage $5.967479
+Rated 961/5227; new request cost $0.112908; key usage $5.967479
+Rated 1153/5227; new request cost $0.135220; key usage $5.999219
+Rated 1345/5227; new request cost $0.155105; key usage $5.967479
+Rated 1537/5227; new request cost $0.174037; key usage $6.032246
+Rated 1729/5227; new request cost $0.193018; key usage $6.057244
+Rated 1921/5227; new request cost $0.211837; key usage $6.032246
+Rated 2113/5227; new request cost $0.230638; key usage $6.088598
+Rated 2305/5227; new request cost $0.249418; key usage $6.116800
+Rated 2497/5227; new request cost $0.267421; key usage $6.116800
+Rated 2689/5227; new request cost $0.283251; key usage $6.148279
+Rated 2881/5227; new request cost $0.298292; key usage $6.172404
+Rated 3073/5227; new request cost $0.313176; key usage $6.172404
+Rated 3265/5227; new request cost $0.328078; key usage $6.209344
+Rated 3457/5227; new request cost $0.342769; key usage $6.209344
+Rated 3649/5227; new request cost $0.355601; key usage $6.231531
+Rated 3841/5227; new request cost $0.367980; key usage $6.231531
+Rated 4033/5227; new request cost $0.380257; key usage $6.251791
+Rated 4225/5227; new request cost $0.389762; key usage $6.251791
+Rated 4417/5227; new request cost $0.397523; key usage $6.251791
+Rated 4609/5227; new request cost $0.405250; key usage $6.283079
+Rated 4801/5227; new request cost $0.411654; key usage $6.283079
+Rated 4993/5227; new request cost $0.416069; key usage $6.283079
+Rated 5185/5227; new request cost $0.419946; key usage $6.301014
+Rated 5227/5227; new request cost $0.420753; key usage $6.301014
+After: {'http': 200, 'utc': '2026-11-23T06:29:49.121192+00:00', 'usage': 6.301014242, 'usage_monthly': 6.301014242, 'limit': 50, 'limit_reset': 'monthly', 'limit_remaining': 43.698985758}
+PERSONA_RELEASE_TRAIN_SCORED []

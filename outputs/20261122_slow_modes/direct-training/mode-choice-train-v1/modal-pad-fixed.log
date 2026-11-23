@@ -1,0 +1,102 @@
+✓ Initialized. View run at
+https://modal.com/apps/wassname/main/ap-gsNjeod9Uik3OzyBijjDJ3
+✓ Created objects.
+├── 🔨 Created mount
+│   /workspace/2026/lite/steering-lite/scripts/bsbench/run_domain_states_modal.p
+│   y
+├── 🔨 Created mount /workspace/2026/lite/steering-lite/data
+├── 🔨 Created mount /workspace/2026/lite/steering-lite/scripts
+├── 🔨 Created mount /workspace/2026/lite/steering-lite/src
+├── 🔨 Created function collect.
+├── 🔨 Created function collect_natural_pilot.
+├── 🔨 Created function screen.
+├── 🔨 Created function replay.
+├── 🔨 Created function long_stability.
+├── 🔨 Created function persona_release_train.
+├── 🔨 Created function persona_release_dev.
+└── 🔨 Created function train_curve.
+[ERROR] `loss` is part of Qwen3_5CausalLMOutputWithPast.__init__'s signature, but not documented. Make sure to add it to the docstring of the function in /usr/local/lib/python3.13/site-packages/transformers/models/qwen3_5/modeling_qwen3_5.py.
+[ERROR] `logits` is part of Qwen3_5CausalLMOutputWithPast.__init__'s signature, but not documented. Make sure to add it to the docstring of the function in /usr/local/lib/python3.13/site-packages/transformers/models/qwen3_5/modeling_qwen3_5.py.
+[transformers] The fast path is not available because one of the required library is not installed. Falling back to torch implementation. To install follow https://github.com/fla-org/flash-linear-attention#installation and https://github.com/Dao-AILab/causal-conv1d
+
+[1ALoading weights:   0%|          | 0/427 [00:00<?, ?it/s]
+[1ALoading weights:   0%|          | 1/427 [00:01<08:11,  1.15s/it]
+[1ALoading weights:   0%|          | 2/427 [00:02<08:18,  1.17s/it]
+[1ALoading weights:   2%|▏         | 8/427 [00:02<01:27,  4.81it/s]
+[1ALoading weights:   3%|▎         | 14/427 [00:02<00:45,  9.14it/s]
+[1ALoading weights:   6%|▌         | 26/427 [00:02<00:19, 20.24it/s]
+[1ALoading weights:   7%|▋         | 32/427 [00:02<00:15, 25.22it/s]
+[1ALoading weights:  10%|▉         | 41/427 [00:03<00:12, 31.31it/s]
+[1ALoading weights:  11%|█         | 47/427 [00:03<00:12, 29.63it/s]
+[1ALoading weights:  14%|█▍        | 59/427 [00:03<00:09, 40.59it/s]
+[1ALoading weights:  16%|█▌        | 67/427 [00:03<00:08, 40.85it/s]
+[1ALoading weights:  19%|█▊        | 80/427 [00:03<00:06, 55.67it/s]
+[1ALoading weights:  21%|██        | 88/427 [00:03<00:06, 53.02it/s]
+[1ALoading weights:  22%|██▏       | 95/427 [00:03<00:06, 54.73it/s]
+[1ALoading weights:  24%|██▍       | 102/427 [00:04<00:07, 45.89it/s]
+[1ALoading weights:  26%|██▋       | 113/427 [00:04<00:05, 56.39it/s]
+[1ALoading weights:  28%|██▊       | 120/427 [00:04<00:05, 58.62it/s]
+[1ALoading weights:  30%|██▉       | 127/427 [00:04<00:05, 56.54it/s]
+[1ALoading weights:  31%|███▏      | 134/427 [00:04<00:05, 50.81it/s]
+[1ALoading weights:  34%|███▎      | 144/427 [00:04<00:04, 58.30it/s]
+[1ALoading weights:  35%|███▌      | 151/427 [00:05<00:04, 57.13it/s]
+[1ALoading weights:  37%|███▋      | 157/427 [00:05<00:05, 53.94it/s]
+[1ALoading weights:  40%|███▉      | 169/427 [00:05<00:03, 66.32it/s]
+[1ALoading weights:  41%|████      | 176/427 [00:05<00:04, 56.35it/s]
+[1ALoading weights:  44%|████▍     | 187/427 [00:05<00:04, 56.44it/s]
+[1ALoading weights:  47%|████▋     | 200/427 [00:05<00:03, 67.48it/s]
+[1ALoading weights:  49%|████▊     | 208/427 [00:05<00:04, 54.01it/s]
+[1ALoading weights:  52%|█████▏    | 222/427 [00:06<00:03, 66.20it/s]
+[1ALoading weights:  54%|█████▍    | 230/427 [00:06<00:03, 64.91it/s]
+[1ALoading weights:  56%|█████▌    | 239/427 [00:06<00:02, 67.35it/s]
+[1ALoading weights:  58%|█████▊    | 247/427 [00:06<00:02, 69.88it/s]
+[1ALoading weights:  60%|█████▉    | 255/427 [00:06<00:03, 55.80it/s]
+[1ALoading weights:  61%|██████▏   | 262/427 [00:06<00:03, 50.17it/s]
+[1ALoading weights:  64%|██████▍   | 275/427 [00:06<00:02, 65.33it/s]
+[1ALoading weights:  66%|██████▋   | 283/427 [00:07<00:02, 58.24it/s]
+[1ALoading weights:  68%|██████▊   | 290/427 [00:07<00:02, 59.43it/s]
+[1ALoading weights:  70%|██████▉   | 297/427 [00:07<00:02, 59.60it/s]
+[1ALoading weights:  71%|███████   | 304/427 [00:07<00:02, 55.22it/s]
+[1ALoading weights:  73%|███████▎  | 310/427 [00:07<00:02, 49.19it/s]
+[1ALoading weights:  74%|███████▍  | 316/427 [00:07<00:02, 49.12it/s]
+[1ALoading weights:  77%|███████▋  | 327/427 [00:07<00:01, 59.05it/s]
+[1ALoading weights:  78%|███████▊  | 334/427 [00:08<00:01, 53.45it/s]
+[1ALoading weights:  81%|████████  | 345/427 [00:08<00:01, 58.84it/s]
+[1ALoading weights:  82%|████████▏ | 351/427 [00:08<00:01, 57.43it/s]
+[1ALoading weights:  84%|████████▎ | 357/427 [00:08<00:01, 56.45it/s]
+[1ALoading weights:  85%|████████▌ | 363/427 [00:08<00:01, 51.07it/s]
+[1ALoading weights:  86%|████████▋ | 369/427 [00:08<00:01, 52.84it/s]
+[1ALoading weights:  89%|████████▉ | 380/427 [00:08<00:00, 59.85it/s]
+[1ALoading weights:  90%|█████████ | 386/427 [00:09<00:00, 54.05it/s]
+[1ALoading weights:  93%|█████████▎| 399/427 [00:09<00:00, 64.98it/s]
+[1ALoading weights:  95%|█████████▌| 406/427 [00:09<00:00, 65.82it/s]
+[1ALoading weights:  97%|█████████▋| 413/427 [00:09<00:00, 64.03it/s]
+[1ALoading weights:  98%|█████████▊| 420/427 [00:09<00:00, 55.29it/s]Loading weights: 100%|██████████| 427/427 [00:09<00:00, 44.36it/s]
+2026-11-23 06:13:02.003 | INFO     | projections.persona_release:run_train:185 - MODE_CHOICE_ROUTING_ZERO_GATE_PASS protocol=short peak_gib=21.569
+2026-11-23 06:13:35.705 | INFO     | projections.persona_release:run_train:185 - MODE_CHOICE_ROUTING_ZERO_GATE_PASS protocol=long peak_gib=23.456
+2026-11-23 06:14:14.471 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=short signed_cells=14 dose=0.5 seconds=132.6
+2026-11-23 06:14:27.223 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=short signed_cells=14 dose=1.0 seconds=145.3
+2026-11-23 06:14:40.062 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=short signed_cells=14 dose=2.0 seconds=158.2
+2026-11-23 06:14:53.345 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=short signed_cells=14 dose=3.174802103936399 seconds=171.5
+2026-11-23 06:15:08.793 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=short signed_cells=14 dose=5.039684199579493 seconds=186.9
+2026-11-23 06:15:22.757 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=short signed_cells=14 dose=8.0 seconds=200.9
+2026-11-23 06:15:41.507 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=short signed_cells=14 dose=12.699208415745595 seconds=219.6
+2026-11-23 06:16:00.969 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=short signed_cells=14 dose=20.158736798317967 seconds=239.1
+2026-11-23 06:16:08.684 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=short signed_cells=14 dose=32.0 seconds=246.8
+2026-11-23 06:16:27.306 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=short signed_cells=14 dose=50.796833662982394 seconds=265.4
+2026-11-23 06:16:45.812 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=short signed_cells=14 dose=80.63494719327187 seconds=283.9
+2026-11-23 06:17:29.962 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=long signed_cells=14 dose=0.5 seconds=328.1
+2026-11-23 06:18:10.488 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=long signed_cells=14 dose=1.0 seconds=368.6
+2026-11-23 06:18:50.709 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=long signed_cells=14 dose=2.0 seconds=408.8
+2026-11-23 06:19:31.878 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=long signed_cells=14 dose=3.174802103936399 seconds=450.0
+2026-11-23 06:20:12.123 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=long signed_cells=14 dose=5.039684199579493 seconds=490.2
+2026-11-23 06:20:52.539 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=long signed_cells=14 dose=8.0 seconds=530.7
+2026-11-23 06:21:33.066 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=long signed_cells=14 dose=12.699208415745595 seconds=571.2
+2026-11-23 06:22:13.471 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=long signed_cells=14 dose=20.158736798317967 seconds=611.6
+2026-11-23 06:22:22.109 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=long signed_cells=14 dose=32.0 seconds=620.2
+2026-11-23 06:23:03.289 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=long signed_cells=14 dose=50.796833662982394 seconds=661.4
+2026-11-23 06:23:43.601 | INFO     | projections.persona_release:run_train:257 - PERSONA_RELEASE_TRAIN protocol=long signed_cells=14 dose=80.63494719327187 seconds=701.7
+PERSONA_RELEASE_TRAIN_COMPLETE domain/mode-choice-train-v1-pad-fixed
+Stopping app - local entrypoint completed.
+✓ App completed. View run at
+https://modal.com/apps/wassname/main/ap-gsNjeod9Uik3OzyBijjDJ3
