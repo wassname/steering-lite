@@ -1,0 +1,3 @@
+2026-11-23 13:46:02.931 | INFO     | projections.persona_release:run_train:231 - PERSONA_RELEASE_TRAIN protocol=long signed_cells=14 dose=1.0 seconds=10.0
+2026-11-23 13:46:20.643 | INFO     | projections.persona_release_dev:run_dev:59 - RELEASE_DEV protocol=short dose=1.0 signed_cells=14 seconds=17.7
+PERSONA_RELEASE_SMOKE_PASS

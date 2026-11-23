@@ -1,0 +1,232 @@
+{
+  "model": "Qwen/Qwen3.5-9B",
+  "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+  "train_sha256": "5c1c61d53d9ccf335224647c3170ae7d7c915954596d46196ee61524a1923406",
+  "train_scenarios": [
+    "slowmode_train_01",
+    "slowmode_train_02",
+    "slowmode_train_03",
+    "slowmode_train_04"
+  ],
+  "protocols": [
+    [
+      "short",
+      192,
+      " Answer in 2 short sentences."
+    ],
+    [
+      "long",
+      512,
+      " Give a detailed answer of roughly 500 words, with reasoning and examples."
+    ]
+  ],
+  "grid": [
+    0.5,
+    1.0,
+    2.0,
+    3.174802103936399,
+    5.039684199579493,
+    8.0,
+    12.699208415745595,
+    20.158736798317967,
+    32.0,
+    50.796833662982394,
+    80.63494719327187
+  ],
+  "fit_pairs": 39,
+  "held_pairs": 15,
+  "source": {
+    "basis8": {
+      "path": "/workspace/2026/slow-modes/outputs/20261123_steering_lite_9b_domain_r64/raw_rank8/8e23f2b9bededd6ead09b02a3e189ac900c41026f51dd53428d2ec49cbea14c6.safetensors",
+      "sha256": "8e23f2b9bededd6ead09b02a3e189ac900c41026f51dd53428d2ec49cbea14c6"
+    },
+    "basis64": {
+      "path": "/workspace/2026/slow-modes/outputs/20261123_steering_lite_9b_domain_r64/raw/7f09c60448cfe0727ca5746f66bfd30ce47d645f19ed91ef08565a23d1fb85de.safetensors",
+      "sha256": "7f09c60448cfe0727ca5746f66bfd30ce47d645f19ed91ef08565a23d1fb85de"
+    },
+    "mean": {
+      "path": "/workspace/2026/lite/steering-lite/outputs/20261122_slow_modes/direct-training/Qwen--Qwen3.5-9B-g2351502a/vectors/mean_diff-direct-block16_s0.safetensors",
+      "sha256": "8b1c70e7b58652a15a307417b06277e8d7dd388811d796149e20b1c64f6fe178"
+    },
+    "random": {
+      "path": "/workspace/2026/lite/steering-lite/outputs/bsbench/Qwen--Qwen3.5-9B-g2351502a/vectors/random_s0.safetensors",
+      "sha256": "8632e842766df94f4f6ad6fbe51d090beaf6faf35ee955e2e00b6fd5285f4bce"
+    },
+    "vjp": {
+      "path": "/workspace/2026/lite/steering-lite/outputs/bsbench/Qwen--Qwen3.5-9B-g2351502a/vectors/vjp_resid_s0.safetensors",
+      "sha256": "a0aa7c0086cc6f09b25572caaccadd453caa839c16e2e25ee2d0866801bdc4b1"
+    }
+  },
+  "way1": {
+    "signed_ids": [
+      1,
+      4,
+      2
+    ],
+    "paired_fit_dz": [
+      1.4929821635867517,
+      1.1670337229171406,
+      -0.43310385753418273,
+      1.212830606711445,
+      0.30599990864063753,
+      -0.3440517710128917,
+      0.5190110048547706,
+      0.01892190698567858
+    ]
+  },
+  "way2": {
+    "k": 16,
+    "condition": 22.64311636982105,
+    "half_write_cosines": [
+      0.9143449890869033,
+      0.895135227892853,
+      0.9148005098458288
+    ],
+    "held_dz": 2.286042342974762,
+    "held_paired_auc": 1.0,
+    "held_pooled_auc": 1.0,
+    "held_lag": {
+      "8": [
+        0.7970262830075697,
+        0.6826624933092604,
+        9558
+      ],
+      "64": [
+        0.6370976083909833,
+        0.6427259711723075,
+        7878
+      ]
+    },
+    "held_lengths": [
+      210,
+      512,
+      238,
+      512,
+      70,
+      315,
+      134,
+      247,
+      310,
+      259,
+      200,
+      431,
+      445,
+      371,
+      325,
+      307,
+      162,
+      457,
+      452,
+      512,
+      483,
+      390,
+      159,
+      503,
+      73,
+      272,
+      146,
+      469,
+      512,
+      322
+    ],
+    "held_first64": true
+  },
+  "vectors": [
+    {
+      "name": "persona-plus1",
+      "sha256": "1b9363a108e2a6c9b69637fbad163f30b8feb6825bc8946b32bc51f655523f0c",
+      "file": "persona-plus1.safetensors",
+      "layers": [
+        16
+      ],
+      "divisor": 1,
+      "selected_read_unit_shift": [
+        0.3080766797065735
+      ]
+    },
+    {
+      "name": "way1-top3",
+      "sha256": "47306e9d0e2a2873c8a9c2333fe6c9a3240a8c0108f51b28ab252812f1d794fb",
+      "file": "way1-top3.safetensors",
+      "layers": [
+        16
+      ],
+      "divisor": 1,
+      "selected_read_unit_shift": [
+        0.19651482999324799,
+        0.2245035618543625,
+        0.18570424616336823
+      ]
+    },
+    {
+      "name": "way2-k16",
+      "sha256": "2f618aeccd009ff43fd86160015c98089cace95e24bdca9c13ba4c05fdc9cdcc",
+      "file": "way2-k16.safetensors",
+      "layers": [
+        16
+      ],
+      "divisor": 1,
+      "selected_read_unit_shift": [
+        2.830345869064331
+      ]
+    },
+    {
+      "name": "mean-layer16",
+      "sha256": "622a7732d3da29f6096fd33a9084cfda9f6a31a572c999b6fb376efd0a2ddd3b",
+      "file": "mean-layer16.safetensors",
+      "layers": [
+        16
+      ],
+      "divisor": 1,
+      "selected_read_unit_shift": null
+    },
+    {
+      "name": "vjp-all",
+      "sha256": "93dfcd2d78717885ffed3b8eca95c8517335278d4bc6b68c3ab1e249693826b4",
+      "file": "vjp-all.safetensors",
+      "layers": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24
+      ],
+      "divisor": 16,
+      "selected_read_unit_shift": null
+    },
+    {
+      "name": "vjp-layer16",
+      "sha256": "961aaa8919d21264a5f323a59ace351b117a15a3b38df31006ade20985c49b1d",
+      "file": "vjp-layer16.safetensors",
+      "layers": [
+        16
+      ],
+      "divisor": 1,
+      "selected_read_unit_shift": null
+    },
+    {
+      "name": "random-layer16",
+      "sha256": "5c901dd27d18fe8bc5757d4cffe81ef3057a5935a0226fb118445af246315029",
+      "file": "random-layer16.safetensors",
+      "layers": [
+        16
+      ],
+      "divisor": 1,
+      "selected_read_unit_shift": null
+    }
+  ]
+}
