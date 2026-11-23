@@ -98,15 +98,17 @@ def per_example_write(block, rows: Float[Tensor, "b d"], coefficients: list[floa
 
 
 class BatchGenerator:
-    def __init__(self, model, tokenizer, questions, rows, layer, batch_size, limit, *, suffix=SUFFIX):
+    def __init__(self, model, tokenizer, questions, rows, layer, batch_size, limit, *, suffix=SUFFIX, normalize=True):
         if batch_size <= 0:
             raise ValueError("Batch size must be positive")
         self.model, self.tokenizer, self.batch_size, self.limit = model, tokenizer, batch_size, limit
         self.device = next(model.parameters()).device
         self.block = find_targets(model, SteeringConfig(layers=(layer,)))[0][1]
         # Same float64 normalization followed by float32 storage as SlowMode.extract, one raw write per row.
-        rows = rows.double()
-        self.rows = (rows / rows.norm(dim=1, keepdim=True)).float().to(self.device)
+        if normalize:
+            rows = rows.double()
+            rows = rows / rows.norm(dim=1, keepdim=True)
+        self.rows = rows.float().to(self.device)
         eos_id = model.generation_config.eos_token_id
         self.eos = set(eos_id if isinstance(eos_id, (tuple, list)) else [eos_id])
         self.pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
@@ -142,11 +144,11 @@ class BatchGenerator:
             width = batch["input_ids"].shape[1]
             if ids.shape[0] != len(group) or not torch.equal(ids[:, :width], batch["input_ids"]):
                 raise RuntimeError("Unexpected generation shape or input prefix")
-            for reply in ids[:, width:].tolist():
+            for prompt, mask, reply in zip(batch['input_ids'], batch['attention_mask'], ids[:, width:].tolist(), strict=True):
                 stop = next((i for i, token in enumerate(reply) if token in self.eos), len(reply))
                 tokens = reply[:stop]
                 text = self.tokenizer.decode(tokens, skip_special_tokens=True)
-                replies.append(long_reply(tokens, text, self.limit))
+                replies.append(dict(prompt_ids=prompt[mask.bool()].tolist(), ended_eos=stop < len(reply), **long_reply(tokens, text, self.limit)))
             self.batches += 1
             self.generated_rows += len(group)
         return replies

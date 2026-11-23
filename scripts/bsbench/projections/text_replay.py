@@ -157,6 +157,7 @@ def measure_blocks(model, vector, report, natural):
                 effect = (b[window] - a[window]).mean().item() if n >= 256 else None
                 gap = (accept[window] - challenge[window]).mean().item() if n >= 256 else None
                 blocks[l] = {'shift': effect, 'natural_gap_pos_minus_neg': gap,
+                             'bare_projection_sd': a[window].std(unbiased=False).item() if n >= 256 else None,
                              'effective_write': C * norms[l],
                              'original_pair_shift': (b[255:min(len(a), len(b), 512)] - a[255:min(len(a), len(b), 512)]).mean().item()
                              if min(len(a), len(b)) >= 256 else None}

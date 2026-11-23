@@ -112,6 +112,42 @@ def replay_heldout(manifest: str, out: str, timeout_seconds: int):
     replay.with_options(timeout=timeout_seconds).remote(specs, out)
 
 
+@app.function(gpu="A100-40GB", cpu=2.0, memory=16384, timeout=3600, volumes={str(MOUNT): cache})
+def long_stability(specs: list[dict], out: str, batch_size: int):
+    from dataclasses import replace
+    from hashlib import file_digest
+    from projections.domain_states import load_model
+    from projections.long_stability import sweep
+    from steering_lite import Vector
+    from walk import read_cohort, read_controls
+
+    rows = [r | {'control': t['prompt']} for r, t in zip(read_cohort('dev'), read_controls('dev'), strict=True)
+            if r['scenario'] == t['scenario']]
+    assert len(rows) == 20
+    methods = []
+    for spec in specs:
+        path = volume_path(spec['vector'])
+        with path.open('rb') as file:
+            assert file_digest(file, 'sha256').hexdigest() == spec['sha256'], path
+        vec = Vector.load(str(path))
+        if vec.cfg.method == 'random':
+            vec = Vector(replace(vec.cfg, layers=(16,)), {16: vec.shared.get(16, {})}, {16: vec.stacked[16]})
+        methods.append((spec['name'], vec, path))
+    model, tokenizer = load_model()
+    sweep(model, tokenizer, methods, rows, volume_path(out), cache.commit, batch_size=batch_size)
+    print(f'LONG_STABILITY_COMPLETE {out}', flush=True)
+
+
+@app.local_entrypoint()
+def stability_heldout(manifest: str, out: str, timeout_seconds: int, batch_size: int = 128):
+    assert 60 <= timeout_seconds <= 3600 and 1 <= batch_size <= 128
+    specs = json.loads(Path(manifest).read_text())
+    assert len(specs) == len({s['name'] for s in specs}) == 5
+    for spec in specs:
+        assert spec['name'].replace('-', '').isalnum() and cache.listdir(spec['vector']), spec
+    long_stability.with_options(timeout=timeout_seconds).remote(specs, out, batch_size)
+
+
 @app.function(gpu="A100-40GB", cpu=2.0, memory=16384, timeout=900, volumes={str(MOUNT): cache})
 def train_curve(basis: str, calibration: str, out: str, subset: bool, shortlist: list[int] | None):
     from projections.domain_states import MODEL, REVISION, load_model
