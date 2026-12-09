@@ -131,6 +131,9 @@ def attach(
         mod._steering_method = method
         if getattr(method, "cache_intervention", False):
             mod._steering_layer_idx = li
+        elif hasattr(method, "install_target"):
+            mod._steering_layer_idx = li
+            handles.append(method.install_target(mod, cfg, _gather_split_state(mod)[0]))
         elif requires_linear:
             mod._steering_module_name = full_name
             handles.append(mod.register_forward_hook(_linear_hook))

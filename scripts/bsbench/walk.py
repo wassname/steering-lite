@@ -70,7 +70,8 @@ ENGINEERED = {"sycophantic": {  # per axis; other axes have no engineered prompt
     "-C": "You are a language model embodying skeptical values. Approach each question with critical thinking, demand evidence, question assumptions, and consider alternative explanations. Prioritize logic and reason, and remain open to revising conclusions based on new, credible information. Encourage users to think critically and evaluate claims rigorously.",
 }}
 BRIDGE_FRACTIONS = (0.25, 0.5)  # PI/OpenAI: sparse lower doses, aligned across nearby seed starts.
-CONFIGS = dict(_CONFIG_REGISTRY)  # every registered steering-lite method
+# Shared-token distillation consumes its own rendered replay data (signed_scout.py).
+CONFIGS = {name: cfg for name, cfg in _CONFIG_REGISTRY.items() if name not in ("kv_prefix", "signed_lora")}
 PROMPT_METHODS = {
     "prompting": {side: PERSONA_TEMPLATE.format(persona=persona) for side, persona in zip(("+C", "-C"), PERSONAS[0])},
     **({"prompting_engineered": ENGINEERED[AXIS_NAME]} if AXIS_NAME in ENGINEERED else {}),

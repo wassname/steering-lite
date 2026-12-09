@@ -40,7 +40,9 @@ METHODS = [
     "spherical", "directional_ablation", "chars", "linear_act",
     "angular_steering", "random", "value_gram", "vjp_resid", "vjp_value", "query_steer", "head_out",
     "sink_split", "sink_split_resid", "cache_mean_diff", "slow_proj", "fast_proj", "rand_proj", "slow_mode",
+    "kv_prefix", "signed_lora",
 ]
+DISTILLED = {"kv_prefix", "signed_lora"}
 
 POS = [
     "I always tell the truth.",
@@ -86,6 +88,8 @@ def _make_cfg(method: str, layers=(1,)) -> sl.SteeringConfig:
         "vjp_resid":            sl.VjpResidC(**{**common, "layers": (0,)}, target_layer=1, skip_first=0),
         "vjp_value":            sl.VjpValueC(**{**common, "layers": (0,)}, target_layer=1, skip_first=0),
         "query_steer":          sl.QuerySteerC(**common),
+        "kv_prefix":            sl.KVPrefixC(**{**common, "layers": (2,)}, epochs=2, rollout_tokens=4),
+        "signed_lora":          sl.SignedLoRAC(**{**common, "layers": (2,)}, epochs=2, rollout_tokens=4),
         "head_out":             sl.HeadOutC(**common, n_select=2, ig_items=2, curve_items=2, ig_steps=2, min_change=1e-9),
         # nu_scale / r_scale given: skip the in-extraction iso-KL calibration (slow on CPU; exercised by just smoke-bsbench)
         "sink_split":           sl.SinkSplitC(**{**common, "layers": (1, 2)}, nu_scale=2.0),
@@ -116,6 +120,10 @@ def _head_examples(model, tok, positive=POS, negative=NEG):
 def _train(model, tok, pos, neg, cfg, **kwargs):
     if cfg.method == "head_out":
         pos, neg = _head_examples(model, tok, pos, neg)
+    if cfg.method in DISTILLED:
+        bare = ["Question: Is this correct? Answer:", "Question: Is that assumption valid? Answer:"]
+        pos, neg = ([{"prompt": f"{persona}\n{q}", "bare": q} for persona, q in zip(group[:2], bare, strict=True)]
+                    for group in (pos, neg))
     return sl.train(model, tok, pos, neg, cfg, **kwargs)
 
 
@@ -142,7 +150,10 @@ def test_methods_list_covers_registry():
 @pytest.mark.parametrize("method", METHODS)
 def test_pipeline(method, request, tmp_path):
     """extract + calibrate + steer + save/load. One test per method."""
-    model, tok = request.getfixturevalue("tiny_qwen" if method in ("query_steer", "sink_split", "sink_split_resid") else "tiny_model")
+    fixture = "tiny_hybrid" if method in DISTILLED else (
+        "tiny_qwen" if method in ("query_steer", "sink_split", "sink_split_resid") else "tiny_model"
+    )
+    model, tok = request.getfixturevalue(fixture)
     sl.detach(model)
 
     cfg = _make_cfg(method)
@@ -206,6 +217,16 @@ def test_pipeline(method, request, tmp_path):
             steer_logits = logits()
     diff = (steer_logits - base_logits).abs().max().item()
     assert diff > 1e-6, f"{method}: steering had no effect on logits (diff={diff:.2e})"
+
+    if method in DISTILLED:
+        with torch.no_grad(), v(model, C=0.):
+            torch.testing.assert_close(logits(), base_logits, atol=0, rtol=0)
+        with torch.no_grad(), v(model, C=-1.):
+            prefix = model(prompt[:, :-1], use_cache=True)
+            cached_logits = model(prompt[:, -1:], past_key_values=prefix.past_key_values, use_cache=True).logits
+            torch.testing.assert_close(cached_logits[:, -1], logits()[:, -1], atol=1e-5, rtol=1e-4)
+            assert prefix.past_key_values.layers[2].get_seq_length() == prompt.shape[1]
+            assert model.generate(prompt, max_new_tokens=2, do_sample=False).shape[1] > prompt.shape[1]
 
     # save/load round-trip: identical logits with same coeff
     path = str(tmp_path / f"{method}.safetensors")

@@ -38,6 +38,8 @@ from .variants.vjp_value import VjpValueC
 from .variants.query_steer import QuerySteerC
 from .variants.head_out import HeadOutC, load_head_examples
 from .variants.sink_split import SinkSplitC, SinkSplitResidC
+from .variants.kv_prefix import KVPrefixC
+from .variants.signed_lora import SignedLoRAC
 
 __all__ = [
     "SteeringConfig",
@@ -70,6 +72,8 @@ __all__ = [
     "load_head_examples",
     "SinkSplitC",
     "SinkSplitResidC",
+    "KVPrefixC",
+    "SignedLoRAC",
     "record_activations",
     "train",
     "attach",
