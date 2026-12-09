@@ -292,7 +292,7 @@ def extract_vector(args, model, tokenizer, layers) -> Vector:
                 groups.append(examples)
             positive, negative = groups
             logger.info("head_out SMOKE: artificial own-model answer labels exercise code only; no honesty meaning")
-    target_layer = args.target_layer if args.method in ("vjp_resid", "vjp_value") else None
+    target_layer = args.target_layer if args.method in ("vjp_resid", "vjp_value", *SIGNED_METHODS) else None
     settings = {"layers": list(layers), "n_pairs": len(positive), "max_length": args.max_length, "target_layer": target_layer, "thinking": not args.no_think}
     if selection_identity is not None:
         settings["selection_identity"] = selection_identity
@@ -313,7 +313,7 @@ def extract_vector(args, model, tokenizer, layers) -> Vector:
             "SHOULD: POS and NEG share the suffix and differ only in persona. ELSE extraction is invalid.\n"
             "=== extraction pair 0 ===\nPOS:\n{}\nNEG:\n{}\n=== end pair ===", positive[0], negative[0],
         )
-    extra = {"target_layer": args.target_layer} if args.method in ("vjp_resid", "vjp_value") else {}
+    extra = {"target_layer": args.target_layer} if args.method in ("vjp_resid", "vjp_value", *SIGNED_METHODS) else {}
     if args.method == "head_out":
         extra = {"sources": tuple(selection_identity["sources"])}
         if args.smoke:
