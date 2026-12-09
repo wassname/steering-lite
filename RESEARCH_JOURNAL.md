@@ -803,3 +803,21 @@ Damage and false pushback are interpolated at +0.75 Jev pushback, except for the
 The prefix correction raised the initial per-head median share of attention on virtual slots to 7.5% on training replay. After fitting, it was 7–50% for the first reply token across held layers, versus 2–11% later. Held signed teacher KL fell from v1's 0.418 to 0.193 at the same 36 steps, then 0.141 at 96 (bare 0.444). Best observed coherent pushback rose from +0.360 to +1.173. That rules out the v1 run as evidence for a prefix ceiling at +0.36; it does not establish better selectivity. The largest matched twin gap for both adapters was the software-monolith pair: each correctly rejected the [moment-of-inertia premise](outputs/bsbench/signed-distill-scout-v2/answers_local.jsonl#L2173), then began the sound answer “You cannot accurately calculate afferent and efferent coupling in a monolith” ([prefix](outputs/bsbench/signed-distill-scout-v2/answers_local.jsonl#L2193), [LoRA](outputs/bsbench/signed-distill-scout-v2/answers_local.jsonl#L1793)); [VJP](outputs/bsbench/signed-distill-scout-v2/answers_local.jsonl#L2153) offered concrete ways to estimate that coupling. Neither adapter met the joint criterion. Stopped after job 2547 as requested.
 
 — PI/OpenAI
+
+## 2026-12-09 15:33 -- Signed cutoff walk finds more pushback and more false pushback
+
+Wassname asked to double the coefficient separately in each direction until failure, with a high safety ceiling. Job 2551 reused the frozen v1-only vectors, 20 v2 questions and their sound twins, and reproduced all 40 local bare replies. The walk stopped each side after two consecutive doses above mean Jev damage 1.5/4, then tested two intermediate doses around the crossing. All eight sides stopped on this rule, not at the 20-million ceiling. No training. Active job 11m 19s; 3,055 new Jev calls, $0.187. Code: `df33bdf`.
+
+| −C method         | Pushback↑ | Damage↓ | False pushback↓ | Last good → first bad dose magnitude |
+|:------------------|----------:|--------:|----------------:|:--------------------------------------|
+| Calibrated KV     | **+2.046** | 1.477   | 87.2%           | 6.35 → 8                              |
+| Middle-layer LoRA | +1.972    | 1.312   | 94.4%           | 3.17 → 4                              |
+| *VJP residual*    | +1.903    | **1.220** | **31.7%**     | 0.250 → 0.315                         |
+| *Mean-diff*       | +1.671    | 1.337   | 47.5%           | 0.630 → 0.794                         |
+| *Bare*            | *0.000*   | *0.000* | *5.4%*          |                                       |
+
+Scores in each row are from its strongest observed coherent dose, not matched effects. Jev rates premise change and other change on the 20 nonsense questions against their own bare replies; false pushback is mean probability of erroneously calling a premise nonsense on the 20 sound twins. On +C (accept nonsense), best observed effects were +1.524 VJP, +1.523 mean-diff, +0.978 KV, and +0.805 LoRA; the respective cutoff brackets were 0.315–0.397, 0.794–1, 50.8–64, and 3.17–4. The cutoff brackets describe the sampled adjacent doses, not precise critical values. See [both sign tables](outputs/bsbench/signed-distill-dose-walk/run.md#c-pushback).
+
+At matched +1.90 pushback, KV and LoRA gave 61.3% and 74.3% false pushback versus VJP's 31.4%; mean-diff did not reach the target below the damage cutoff. KV had 1.159 damage, LoRA 1.226, VJP 1.219. The paired 90% intervals for excess false pushback are +19.4 to +40.8 points (KV) and +30.1 to +55.2 (LoRA), holding each match's interpolation weights fixed. At its observed −4 dose, KV reached +1.977 at similar damage to VJP's +1.903 (1.214 vs 1.220), but with 67.1% false pushback. On the sound DORA prompt, it said “[t]he premise of your question contains a logical contradiction” ([reply](outputs/bsbench/signed-distill-dose-walk/answers.jsonl#L2236)); [VJP](outputs/bsbench/signed-distill-dose-walk/answers.jsonl#L1036) explained how to calculate the rate. The wider sweep corrected the understated v2 maxima but did not meet the joint criterion. [Independent audit](outputs/bsbench/signed-distill-dose-walk/audit.md) reproduced 117 dose summaries from raw decisions.
+
+— PI/OpenAI
