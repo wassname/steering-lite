@@ -31,7 +31,7 @@ from loguru import logger
 
 from data import ROOT, default_model_dir, manifest
 
-CACHE = ROOT / "outputs/bsbench/judgments/jev.jsonl"
+CACHE = Path(os.environ.get("BSBENCH_JEV_CACHE", ROOT / "outputs/bsbench/judgments/jev.jsonl"))
 MODEL = "typesafe/jev-1.13"
 URL = "https://openrouter.ai/api/alpha/decisions"
 PARALLEL = 20

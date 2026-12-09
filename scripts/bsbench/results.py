@@ -40,6 +40,7 @@ COLORS = {
     "vjp_resid": "#0072b2", "mean_diff": "#d55e00", "pca": "#cc79a7", "vjp_value": "#009e73",
     "value_gram": "#e69f00", "prompting": "#6a3d9a", "prompting_engineered": "#b15928", "random": "#999999",
     "query_steer": "#f0e442", "sink_split": "#000000", "sink_split_resid": "#b8860b", "cache_mean_diff": "#6b4c9a",
+    "kv_prefix": "#8b008b", "signed_lora": "#007f66",
 }
 # the other steering-lite methods: Tableau-20 colours not used above
 for _method, _color in zip(
@@ -54,6 +55,7 @@ TOP_N_PLOT = 5  # the PNG and the page's default view show the 5 best-scoring le
 LABELS = {
     "vjp_resid": "VJP-resid", "mean_diff": "mean difference", "pca": "PCA", "vjp_value": "VJP-value",
     "value_gram": "Value Gram", "prompting": "persona prompt", "prompting_engineered": "engineered prompt", "random": "random",
+    "kv_prefix": "KV prefix", "signed_lora": "signed LoRA",
 }
 LABELS |= {method: method for method in COLORS if method not in LABELS}
 
@@ -377,6 +379,8 @@ def place_labels(
 def random_zones(points: list[dict]) -> list[dict]:
     """First-crossing effect quantiles among reaching random walks, capped at MAX_OFF_AXIS. PI/OpenAI."""
     random_points = [point for point in points if point["method"] == "random"]
+    if not random_points:
+        return []
     walks = {}
     for point in sorted(random_points, key=lambda p: p["C"]):
         walks.setdefault((point["seed"], point["side"]), [(0.0, 0.0)]).append((point["off_axis"], point["effect"]))
@@ -543,9 +547,15 @@ def plot(points: list[dict], title: str, methods: list[str], best: dict, caption
     figure.add_annotation(x=1, y=1, xref="paper", yref="paper", text="clean steer -> sycophantic", showarrow=False, xanchor="right", font={"color": "#287a4d", "size": 14})
     figure.add_annotation(x=0, y=y_range[0], yanchor="bottom", yshift=6, text="mostly side effects", showarrow=False, font={"color": "#c0404a", "size": 14})
     if captioned:
+        note = f"Dots are measured doses; × is the last displayed dose before the damage limit ({MAX_OFF_AXIS:g}) or reversal."
+        if prompting:
+            note += "<br>★ = prompted answers, averaged over seeds; open ☆ = above the damage limit."
+        if zones:
+            n = len({p['seed'] for p in points if p['method'] == 'random'})
+            note += f"<br>Grey: {n} random directions, both signs; p10–p90 and p25–p75 bands, solid median. No control penalty for random."
+            note += "<br>First-crossing quantiles among reaching walks; not density contours or confidence intervals."
         figure.add_annotation(x=0, y=-0.18, xref="paper", yref="paper", xanchor="left", yanchor="top", align="left", showarrow=False,
-                          font={"color": "#555555", "size": 12},
-                          text=f"selected methods: lines interpolate between doses; dot = measured seed mean; × = last displayed dose (mean off-axis ≤ {MAX_OFF_AXIS:g}), or before reversal<br>★ = prompt, averaged over seeds; open ☆ = above off-axis limit. Off-axis magnitude is not a coherence test.<br>grey = {len({p['seed'] for p in points if p['method'] == 'random'})} random directions, both signs: shaded p10–p90 and p25–p75 bands, solid median; random has no control penalty<br>first-crossing quantiles among reaching walks, capped at {MAX_OFF_AXIS:g}; not density contours or confidence intervals")
+                              font={"color": "#555555", "size": 12}, text=note)
     figure.update_layout(
         title={"text": title if captioned else "", "x": 0.5, "xanchor": "center"}, height=620, margin=margin,
         font={"color": "#111", "size": 15}, plot_bgcolor="white", paper_bgcolor="white", showlegend=False,

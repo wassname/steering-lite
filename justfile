@@ -10,6 +10,15 @@ default:
 
 check: smoke smoke-bsbench
 
+# PI/OpenAI: import the saved local 4B sweep and use the standard judge and report.
+signed_dev_dir := "outputs/bsbench/Qwen--Qwen3.5-4B-gsigned-dev"
+signed_dev_report := "outputs/bsbench/results/4b-signed-dev"
+signed-dev-results:
+	uv run --no-sync python scripts/bsbench/import_signed_walk.py outputs/bsbench/signed-distill-dose-walk outputs/bsbench/signed-distill-scout-v2 {{signed_dev_dir}}
+	BSBENCH_JEV_CACHE={{signed_dev_dir}}/jev.jsonl uv run --no-sync python scripts/bsbench/judge.py --cohort dev --model-dir {{signed_dev_dir}} --refresh
+	BSBENCH_JEV_CACHE={{signed_dev_dir}}/jev.jsonl uv run --no-sync python scripts/bsbench/results.py --cohort dev --model-dir {{signed_dev_dir}} --out {{signed_dev_report}}
+	cd scripts/bsbench/web && pnpm install --frozen-lockfile --ignore-scripts && pnpm exec vite build --outDir ../../../{{signed_dev_report}} --emptyOutDir false
+
 # PI/OpenAI: real extract -> attach -> generate -> save/load for every registered method.
 smoke:
 	uv run --extra test --extra hf-test pytest -q tests/test_pipeline.py

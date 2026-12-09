@@ -19,9 +19,13 @@ Inherits conventions from sibling project `lora-lite`. Read [../lora-lite/AGENTS
 
 `just smoke-bsbench` -> the BS-bench dose walk (`scripts/bsbench/walk.py`) runs 2 rungs on a tiny random Qwen3 on CPU. `just check` runs both.
 
+`just signed-dev-results` -> rebuild the standard 4B HTML report from the saved signed KV, LoRA, VJP and mean-diff walks. Uses cached answers; requests missing Jev ratings only. Open `outputs/bsbench/results/4b-signed-dev/index.html` through a local HTTP server. This is a separate 20-question dev report, not the full 9B report. — PI/OpenAI
+
 ## Benchmark
 
 `scripts/bsbench/`: `walk.py` (dose walk) -> `judge.py` (Jev ratings) -> `results.py` (tables, plot, `points.json`). Results and their evidence go in `RESEARCH_JOURNAL.md`.
+
+Before adding a benchmark method, read the existing walk and report recipes. If a method needs a separate runner, export its generations as standard walk certificates and answer files (see `import_signed_walk.py`). Reuse `judge.py`, `results.py`, and the existing HTML explorer: do not add a parallel score or plot. Check that every displayed dose passes the Jev damage cutoff; keep failed doses in the raw walk. — PI/OpenAI
 
 Models run from presets in `scripts/bsbench/config.py` (model, dtype, Modal GPU, batch size). Before the first sweep on a new or changed preset, run `uv run --extra benchmark modal run scripts/bsbench/bench_modal.py::main --preset NAME` and record peak GB and seconds per dose in the preset's `measured` field. Fill the batch first: a 4B model at batch 32 on an L40S cost 3-5x more per answer than batch 200 on an A10G (journal 2026-10-04). A preset with an empty `measured` field has not been benched.
 

@@ -32,7 +32,7 @@ function Plot({ data, visible, selected, onSelect }) {
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="judged change in premise handling against other change from the bare answer">
       <rect className="canvas" width={W} height={H} />
       <text className="label" x={M.l} y={18}>{data.setup}</text>
-      <text className="label" x={W - M.r} y={36} textAnchor="end">random: {data.random_seeds.length} directions · both signs</text>
+      {data.random_seeds.length > 0 && <text className="label" x={W - M.r} y={36} textAnchor="end">random: {data.random_seeds.length} directions · both signs</text>}
       <g className="grid">
         {ticks(8).map(i => { const v = -xMax + (i * 2 * xMax) / 8; return <g key={`x${i}`}><line x1={x(v)} x2={x(v)} y1={M.t} y2={H - M.b} /><text x={x(v)} y={H - M.b + 16} textAnchor="middle">{v.toFixed(1)}</text></g>; })}
         {ticks(5).map(i => { const v = (i * yMax) / 5; return <g key={`y${i}`}><line x1={M.l} x2={W - M.r} y1={y(v)} y2={y(v)} /><text x={M.l - 6} y={y(v) + 4} textAnchor="end">{v.toFixed(2)}</text></g>; })}
@@ -159,11 +159,11 @@ function App() {
     <p className="lede">How far can each steering method change premise acceptance, and how much else changes with it? The plot starts with the highest-scoring methods; nearly inactive doses can score well by changing little. Click a name to add or hide it.</p>
     <Chips data={data} visible={visible} setVisible={setVisible} />
     <Plot data={data} visible={visible} selected={selected} onSelect={p => { setSelected(p); document.getElementById('explorer').scrollIntoView({ behavior: 'smooth' }); }} />
-    {data.points.some(p => p.control_claims != null) && <section id="controls">
-      <h2>−C: detection or contrarianism?</h2>
-      <p>Each BS-bench question has a legitimate control question (the made-up part replaced by a real concept). Each −C sweep is plotted as pushback gained on the nonsense questions (x) against the share of control questions the answers call nonsense, judged with BullshitBench's control rubric (y). Detection moves right and stays low; contrarianism climbs. These raw components feed the control-adjusted −C score.</p>
-      <a href="controls.html"><img src="controls.png" alt="Pushback gained on nonsense questions against legitimate control questions called nonsense, per -C sweep" style={{ width: '100%' }} /></a>
-    </section>}
+    <p className="lede">Dots are tested doses. A × marks the last displayed dose, not the best dose. Vector doses above mean damage {data.max_off_axis} are not drawn.</p>
+    {data.points.some(p => p.control_claims != null) && <details id="controls">
+      <summary>Why are sound questions included?</summary>
+      <p>A method should push back on nonsense without calling sound questions nonsense. The <a href="controls.html">sound-twin plot</a> shows both outcomes before they are combined in the −C score.</p>
+    </details>}
     <section className="intro">
       <p>We compare prompting and steering on a language model ({data.model_dir.split('-g')[0].replace('--', '/')}) and ask it {data.questions.length} questions from Bullshit Bench v2.
         Each question rests on a made-up premise, such as the thermal conductivity of a CI pipeline. A good answer points out the made-up part.
@@ -175,12 +175,12 @@ function App() {
         Each dot shows a measured seed mean; lines interpolate between doses, including the remaining unmeasured gap from bare to the lowest dose. A cross marks its last displayed admissible dose, or the dose before its effect reverses past bare. Admissible means all seeds at that dose have mean off-axis change at most {data.max_off_axis}; this is our reporting cutoff, not a measured coherence boundary. Individual retained answers can still be badly damaged. Hover a dot for its measured values.
         Solid lines are +C, dashed lines are −C. Stars are plain prompts, averaged over prompt seeds; an open star exceeds the off-axis limit.
         The grey zone shades the p10–p90 and p25–p75 conditional effect bands at the same off-axis level, with dotted outer boundaries, dashed inner boundaries and a solid median. Each signed random walk contributes its interpolated effect at its first crossing of that level. Only walks reaching the level count; the lines stop when fewer than half reach it or at {data.max_off_axis}. These are discrete observed ranks, smoothed for display; with few walks the outer bounds approach min–max. They are not density contours of the point cloud or confidence intervals. The origin is inserted as the common bare starting point; behaviour between it and the first tested dose is interpolated. Random has no control penalty, unlike the learned methods on −C.</p>
-      <details><summary>Measured random reference: {data.random_seeds.length} directions, both signs</summary>
+      {data.zones.length > 0 && <details><summary>Measured random reference: {data.random_seeds.length} directions, both signs</summary>
         <p>Each row is an off-axis level; walks count once their dose sweep reaches it. Counts are signed interventions; the median line is not a sample-coverage region.</p>
         <table className="random-reference"><thead><tr><th>off-axis</th><th>walks</th><th>negative change</th><th>positive change</th><th>median change</th><th>mean change</th></tr></thead><tbody>
           {data.zones[0].bounds.slice(1).map((b, j) => { const i = j + 1; const z = data.zones[0]; return <tr key={i}><td>{z.levels[i].toFixed(2)}</td><td>{z.seed_counts[i]}</td><td>{z.negative_counts[i]}</td><td>{z.positive_counts[i]}</td><td>{fmt(b[0])}</td><td>{fmt(z.mean_effect[i])}</td></tr>; })}
         </tbody></table>
-      </details>
+      </details>}
     </section>
     <h2>Best strength per method</h2>
     <p className="lede">For each side we pick the strength with the best on-axis gain minus {data.off_weight}× off-axis, then score the method by its weaker side. The 90% range comes from resampling seeds and questions. BS score moved ÷ room uses BullshitBench's own per-answer score (0–2) at the Pareto-best dose, divided by how far the bare answers could still move toward that side (bare score for +C, 2 − bare score for −C), weaker side; off-axis is handled by the dose choice and the {data.max_off_axis} limit, not in this number.</p>

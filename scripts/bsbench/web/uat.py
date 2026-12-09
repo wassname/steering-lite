@@ -7,6 +7,7 @@ explorer shows answers for a picked question and a clicked plot point. Writes sc
 import functools
 import http.server
 import json
+import os
 import sys
 import threading
 from pathlib import Path
@@ -24,7 +25,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_address[1]}/index.html"
 
 with sync_playwright() as p:
-    browser = p.chromium.launch()
+    browser = p.chromium.launch(executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE"))
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -60,8 +61,9 @@ with sync_playwright() as p:
         drawn_label = page.locator(f'.curve-label[data-method="{label["method"]}"][data-side="{label["side"]}"] text')
         assert drawn_label.text_content() == label["text"], "default-view curves need labels"
         assert drawn_label.evaluate("el => { const b = el.getBBox(); return b.x >= 70 && b.x+b.width <= 980 && b.y >= 46 && b.y+b.height <= 526; }")
-    assert f"random: {len(data['random_seeds'])} directions" in page.locator("svg").text_content()
-    assert [z["percentile"] for z in data["zones"]] == [90, 75, 50]
+    has_random = bool(data["random_seeds"])
+    assert (f"random: {len(data['random_seeds'])} directions" in page.locator("svg").text_content()) == has_random
+    assert [z["percentile"] for z in data["zones"]] == ([90, 75, 50] if has_random else [])
     assert data["admissibility"] == "jev_mean_off_axis"
     assert all(p["admissible"] == (p["off_axis"] <= data["max_off_axis"]) for p in data["points"]), "only Jev's pairwise off-axis change decides admissibility"
     explanation = page.locator("body").text_content()
@@ -69,10 +71,10 @@ with sync_playwright() as p:
     assert "individual retained answers can still be badly damaged" in explanation.lower(), "passing means do not certify each answer"
     assert "not density contours" in explanation and "not a measured coherence boundary" in explanation
     zones = page.locator(".zone")
-    assert zones.count() == 3
+    assert zones.count() == (3 if has_random else 0)
     assert zones.evaluate_all("els => els.every(el => getComputedStyle(el).stroke !== 'none' && parseFloat(getComputedStyle(el).strokeWidth) > 0)"), "CSS must not hide random percentile lines"
     fills = page.locator('.zone-fill')
-    assert fills.count() == png_marks['random_fills'] == 2, "PNG and page need both shaded random bands"
+    assert fills.count() == png_marks['random_fills'] == (2 if has_random else 0), "PNG and page need the same random bands"
     assert fills.evaluate_all("els => els.every(el => getComputedStyle(el).fill !== 'none' && el.getBBox().width > 0 && el.getBBox().height > 0)"), "random shading must be rendered with nonzero area"
     for i, zone in enumerate(data["zones"]):
         assert zones.nth(i).get_attribute("data-percentile") == str(zone["percentile"])
@@ -83,7 +85,8 @@ with sync_playwright() as p:
         assert "User-turn steering" in page.locator("h1").text_content()
         assert "only while the model reads the user's message" in explanation
         assert not any(p["method"].endswith("-user") for p in data["points"]), "user view renames <method>-user to <method>"
-    print("random zone: two visible shaded bands; CSS-visible dotted/dashed quantile boundaries and solid median")
+    if has_random:
+        print("random zone: two visible shaded bands; CSS-visible dotted/dashed quantile boundaries and solid median")
     for curve in data["curves"]:
         assert [p["C"] for p in curve["points"]] == sorted(p["C"] for p in curve["points"]), "sweep must be in dose order"
         if curve["points"]:
