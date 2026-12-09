@@ -2,8 +2,6 @@
 
 import argparse
 from collections import defaultdict
-from difflib import SequenceMatcher
-import hashlib
 import json
 from pathlib import Path
 import random
@@ -17,7 +15,7 @@ import torch
 from torch.nn import functional as F
 
 from signed_scout import (
-    DOSES, EFFECT, GEN, PAIRS, QUESTION, ROOT, _load_model, _read, _render_pairs, _table, _write_rows,
+    EFFECT, GEN, PAIRS, QUESTION, ROOT, _load_model, _read, _render_pairs, _table, _write_rows,
     generate, generation_inputs, read_cohort, read_controls, run_judge,
 )
 from steering_lite import KVPrefixC, SignedLoRAC, Vector
@@ -25,14 +23,14 @@ from steering_lite.signed_distillation import _logits, fit, prepare_replay
 from steering_lite.variants.kv_prefix import prefix_mass
 
 V1 = ROOT / "outputs/bsbench/signed-distill-scout-v1"
-SOUND = ROOT / "data/bsbench/sound_train_v1.jsonl"
 MIDDLE = (7, 11, 15, 19, 23)
-CANDIDATES = ("kv_prefix_cal", "signed_lora_mid", "signed_lora_mid_sound")
+BASELINE_METHODS = ("vjp_resid", "mean_diff")
+CANDIDATES = ("kv_prefix_cal", "signed_lora_mid")
 TOLERANCE = 0.05
 
 
 def _parity(model, tok, batch_size):
-    source = _read(V1 / "answers_local.jsonl")
+    source = [r for r in _read(V1 / "answers_local.jsonl") if r["method"] in ("bare", *BASELINE_METHODS)]
     check = _read(V1 / "bare_runtime_check.jsonl")
     contexts = generation_inputs(tok, read_cohort("dev") + read_controls("dev"))
     bare_rows = [r for r in source if r["method"] == "bare"]
@@ -41,7 +39,7 @@ def _parity(model, tok, batch_size):
     bare = generate(model, tok, contexts, batch_size)
     assert bare == [r["local_bare"] for r in check] == [r["bare"] for r in bare_rows], "local bare parity failed"
     assert all(r["bare"] == r["steered"] for r in bare_rows)
-    logger.info("\n\n## Bare parity\n\n40/40 exact against `{}`. Reusing the saved all-layer adapters and residual baselines from that file.",
+    logger.info("\n\n## Bare parity\n\n40/40 exact against `{}`. Reusing the saved residual baselines from that file.",
                 V1 / "answers_local.jsonl")
     return source, bare_rows, contexts
 
@@ -51,35 +49,20 @@ def _replay(model, tok, out, batch_size):
     questions = list(dict.fromkeys(r["user_msg"] for r in entries))
     random.Random(0).shuffle(questions)
     held_q, train_q = questions[:7], questions[7:]
-    v1_sources = {r["source"]: r["user_msg"] for r in entries}
-    sound_rows = _read(SOUND)
-    assert len(sound_rows) == len({r["v1_source"] for r in sound_rows}) == 12
-    assert all(v1_sources[r["v1_source"]] in train_q for r in sound_rows)
-    sound = [r["prompt"] for r in sound_rows]
     norm = lambda text: " ".join(text.removesuffix(GEN["suffix"]).casefold().split())
     test = [r["prompt"] for r in read_cohort("full") + read_controls("full")]
-    assert len({norm(q) for q in sound}) == len(sound)
-    assert not {norm(q) for q in sound + questions} & {norm(q) for q in test}
-    nearest = [max((SequenceMatcher(None, norm(q), norm(held)).ratio(), held) for held in test) for q in sound]
-    assert max(s for s, _ in nearest) < 0.70
-    _write_rows(out / "sound_overlap_check.jsonl", [r | {"nearest_ratio": s, "nearest_v2": q}
-                for r, (s, q) in zip(sound_rows, nearest, strict=True)])
+    assert not {norm(q) for q in questions} & {norm(q) for q in test}
 
     kwargs = dict(batch_size=batch_size, max_length=384, rollout_tokens=32)
     train, train_records = prepare_replay(model, tok, *_render_pairs(tok, train_q), **kwargs)
     held, held_records = prepare_replay(model, tok, *_render_pairs(tok, held_q), **kwargs)
     records = [dict(split=split, **r) for split, rows in (("train", train_records), ("held", held_records)) for r in rows]
     assert records == _read(V1 / "replay.jsonl"), "v1 replay or teacher format changed"
-    rendered = generation_inputs(tok, [{"prompt": q} for q in sound])
-    targets = [dict(bare=q, prompt=q) for q in rendered]
-    anchors, sound_records = prepare_replay(model, tok, targets, targets, bare_targets=True, **kwargs)
-    _write_rows(out / "replay.jsonl", records + [dict(split="sound", **r, **s) for r, s in zip(sound_records, sound_rows, strict=True)])
-    digest = hashlib.sha256(SOUND.read_bytes()).hexdigest()
+    _write_rows(out / "replay.jsonl", records)
     logger.info("\n\n## Training replay\n\n55/55 rendered persona contexts and bare reply token sequences exactly reproduced. "
-                "The sound variant alone adds 12 train-only sound repairs with the unsteered distribution as both targets, SHA256 `{}`. "
-                "Max lexical similarity to a v2 prompt or twin: {:.3f}. Example:\n\n```text\n{}\n{}\n```",
-                digest, max(s for s, _ in nearest), sound_records[0]["bare"], sound_records[0]["reply"])
-    return train, held, anchors
+                "No sound-premise questions enter training. Example:\n\n```text\n{}\n{}\n```",
+                train_records[0]["negative"], train_records[0]["reply"])
+    return train, held
 
 
 @torch.no_grad()
@@ -130,18 +113,17 @@ def _train_and_generate(out, args):
     model, tok = _load_model()
     source, bare_rows, contexts = _parity(model, tok, args.generation_batch)
     _write_rows(out / "answers_local.jsonl", source)
-    train, held, anchors = _replay(model, tok, out, args.batch_size)
+    train, held = _replay(model, tok, out, args.batch_size)
     bare, nominal = _reference_kl(model, held)
     all_attn = tuple(i for i, name in enumerate(model.config.get_text_config().layer_types) if name == "full_attention")
     prefix = KVPrefixC(layers=all_attn, dtype=torch.float32, epochs=args.prefix_epochs, target_mass=0.075)
     lora = SignedLoRAC(layers=MIDDLE, dtype=torch.float32)
-    grids = dict(DOSES)
-    for name, cfg in zip(CANDIDATES, (prefix, lora, lora), strict=True):
+    grids = {}
+    for name, cfg in zip(CANDIDATES, (prefix, lora), strict=True):
         stamp = monotonic()
         torch.cuda.reset_peak_memory_stats()
         logger.info("\n\n## Fit: {}\n\n`{}`\n\nTODO validate: held signed KL below bare and swapped.", name, cfg.to_dict())
-        vector, history = fit(model, cfg, train, held=held, initial_layers=all_attn if cfg is lora else None,
-                              anchors=anchors if name == "signed_lora_mid_sound" else ())
+        vector, history = fit(model, cfg, train, held=held, initial_layers=all_attn if cfg is lora else None)
         vector.save(str(out / f"{name}.safetensors"))
         _write_rows(out / "replay_metrics.jsonl", [dict(method=name, **r) for r in history], append=True)
         logger.info("\nFit in {:.1f} s; peak {:.2f} GiB.", monotonic()-stamp, torch.cuda.max_memory_allocated()/2**30)
@@ -164,9 +146,8 @@ def _refine(out, args):
     grouped = defaultdict(list)
     for row in _read(out / "scores.jsonl"):
         grouped[row["method"], row["C"]].append(row["pushback"])
-    baseline_methods = ("vjp_resid", "mean_diff")
     shortlist = {}
-    for m in (*baseline_methods, *CANDIDATES):
+    for m in (*BASELINE_METHODS, *CANDIDATES):
         closest = report["closest"][m]
         if closest is not None and abs(mean(grouped[tuple(closest)]) - EFFECT) <= TOLERANCE:
             continue
@@ -185,7 +166,7 @@ def _refine(out, args):
     model, tok = _load_model()
     _, bare_rows, contexts = _parity(model, tok, args.generation_batch)
     for m, c in shortlist.items():
-        vector = Vector.load(str((V1 if m in baseline_methods else out) / f"{m}.safetensors"))
+        vector = Vector.load(str((V1 if m in BASELINE_METHODS else out) / f"{m}.safetensors"))
         _generate_doses(model, tok, vector, m, [c], out, bare_rows, contexts, args.generation_batch)
         if m in grids:
             grids[m].append(c)
@@ -211,14 +192,13 @@ def main():
         if args.stage == "generate":
             logger.info("# Signed context distillation v2\n\n{}\n\nargv: `{}`\n\n"
                         "SHOULD [mass calibration]: at initialization the per-head median on bare training reply positions is 7.5%. "
-                        "TODO validate: prefix reaches +0.75 after removing mass starvation; at matched effect, adding sound targets "
-                        "lowers middle-layer LoRA's false pushback without increasing damage. Report nearest observed ±0.05 separately from interpolation.",
+                        "TODO validate: prefix reaches +0.75 after removing mass starvation; middle-layer LoRA loses less off-axis quality "
+                        "than the all-layer run. Report nearest observed ±0.05 separately from interpolation.",
                         QUESTION, shlex.join(sys.argv))
             _train_and_generate(out, args)
         elif args.stage == "judge":
             grids = json.loads((out / "grids.json").read_text())
-            assert all(m in grids for m in CANDIDATES)
-            run_judge(out, grids, prior_cache=(V1 / "jev.jsonl",))
+            run_judge(out, {m: grids[m] for m in CANDIDATES}, prior_cache=(V1 / "jev.jsonl",))
         else:
             _refine(out, args)
     except Exception:

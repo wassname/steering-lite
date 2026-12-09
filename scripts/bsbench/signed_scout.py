@@ -221,7 +221,8 @@ def _table(rows, headers, decimals=".3f"):
 
 
 def run_judge(out, candidate_grids=DOSES, *, prior_cache=()):
-    rows = _read(out / "answers_local.jsonl")
+    methods = ("vjp_resid", "mean_diff", *candidate_grids)
+    rows = [r for r in _read(out / "answers_local.jsonl") if r["method"] in ("bare", *methods)]
     found = defaultdict(list)
     for row in rows:
         found[row["method"], row["C"], row["set"]].append(row["vignette"])
@@ -256,7 +257,6 @@ def run_judge(out, candidate_grids=DOSES, *, prior_cache=()):
     means = {key: [mean(r[x] for r in values.values()) for x in stats] for key, values in points.items()}
     _write_rows(out / "scores.jsonl", [dict(method=method, C=c, scenario=scenario, **score)
             for (method, c), cases in points.items() for scenario, score in cases.items()])
-    methods = ("vjp_resid", "mean_diff", *candidate_grids)
     matches, maxima, crossed = {}, {}, set()
     for method in methods:
         doses = [0., *sorted((c for m, c in points if m == method), reverse=True)]
