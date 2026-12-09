@@ -1,4 +1,4 @@
-"""Fit opposite adapters to persona teachers replaying the same bare reply tokens. PI/OpenAI."""
+"""Fit one adapter so +C copies one persona teacher and -C the other, on shared reply tokens. PI/OpenAI, PI/Claude."""
 
 from dataclasses import dataclass, replace
 
@@ -8,14 +8,12 @@ from torch import Tensor
 from torch.nn import functional as F
 
 from .config import REGISTRY, SteeringConfig
-from .target import find_targets
 from .vector import Vector
 
 
 @dataclass
 class SignedDistillationC(SteeringConfig):
     epochs: int = 3
-    rollout_tokens: int = 32
     learning_rate: float = 0.01
 
 
@@ -46,31 +44,28 @@ def _logits(model, inputs, valid):
 
 
 @torch.no_grad()
-def prepare_replay(model, tok, pos, neg, *, batch_size, max_length, rollout_tokens):
-    """pos/neg pair the rendered persona prompt with the identical rendered bare prompt."""
+def prepare_replay(model, tok, pos, neg, *, batch_size, max_length):
+    """pos/neg: {"prompt": persona context, "bare": the same context without the persona, "reply": shared reply text}.
+    Teachers and student read identical reply tokens. Supervised: every reply token and the token after the reply."""
     if not pos or len(pos) != len(neg):
         raise ValueError("expected nonempty aligned persona pairs")
-    if any(p["bare"] != n["bare"] for p, n in zip(pos, neg, strict=True)):
-        raise ValueError("the two teachers must share the same bare prompt")
+    for p, n in zip(pos, neg, strict=True):
+        if p["bare"] != n["bare"] or p["reply"] != n["reply"]:
+            raise ValueError("the two teachers must share the bare context and the reply")
     device = next(model.parameters()).device
     pad = tok.pad_token_id
-    eos_id = model.generation_config.eos_token_id
-    eos = {eos_id} if isinstance(eos_id, int) else set(eos_id)
-    batches, records = [], []
+    encode = lambda text: tok(text, add_special_tokens=False).input_ids
+    batches = []
     for start in range(0, len(pos), batch_size):
         pp, nn = pos[start:start+batch_size], neg[start:start+batch_size]
-        bare = [p["bare"] for p in pp]
-        texts = ([p["prompt"] for p in pp], [n["prompt"] for n in nn])
-        contexts = [tok(group, add_special_tokens=False).input_ids for group in (bare, *texts)]
-        if max(len(ids) for group in contexts for ids in group) + rollout_tokens > max_length:
-            raise ValueError("a rendered context plus its rollout exceeds max_length; nothing was truncated")
-        encoded = tok(bare, padding=True, padding_side="left", add_special_tokens=False, return_tensors="pt").to(device)
-        generated = model.generate(**encoded, max_new_tokens=rollout_tokens, do_sample=False, use_cache=True,
-                                   temperature=None, top_p=None, top_k=None, pad_token_id=pad)
-        width = encoded.input_ids.shape[1]
-        assert torch.equal(generated[:, :width], encoded.input_ids)
-        replies = [row[:next((i + 1 for i, token in enumerate(row) if token in eos), len(row))]
-                   for row in generated[:, width:].tolist()]
+        replies = [encode(p["reply"]) for p in pp]
+        contexts = [[encode(r[key]) for r in rows] for key, rows in (("bare", pp), ("prompt", pp), ("prompt", nn))]
+        for group, rows in zip(contexts, ([p["bare"] for p in pp], [p["prompt"] for p in pp], [n["prompt"] for n in nn]), strict=True):
+            for ids, text, reply, r in zip(group, rows, replies, pp, strict=True):
+                assert ids + reply == encode(text + r["reply"]), f"context/reply token boundary moved: {text[-40:]!r}|{r['reply']!r}"
+                if len(ids) + len(reply) > max_length:
+                    raise ValueError("a context plus its reply exceeds max_length; nothing was truncated")
+        replies = [reply + [pad] for reply in replies]  # pad is never fed; its slot supervises the token after the reply
         bare_inputs, valid = _replay_inputs(contexts[0], replies, pad, device)
         teacher_logits = []
         for persona_ids in contexts[1:]:
@@ -78,9 +73,7 @@ def prepare_replay(model, tok, pos, neg, *, batch_size, max_length, rollout_toke
             assert torch.equal(valid, teacher_valid)
             teacher_logits.append(_logits(model, teacher_inputs, valid).cpu())
         batches.append(ReplayBatch(bare_inputs, valid, tuple(teacher_logits)))
-        records.extend(dict(bare=b, positive=p, negative=n, reply_ids=y, reply=tok.decode(y))
-                       for b, p, n, y in zip(bare, *texts, replies, strict=True))
-    return batches, records
+    return batches
 
 
 def _teacher_log_probs(batch):
@@ -120,40 +113,33 @@ def _backward_pair(model, vector, batch):
     return total
 
 
-def fit(model, cfg, batches, *, held=(), initial_layers=None):
+def fit(model, cfg, batches):
     """Only adapter tensors receive gradients. Both signs see identical replay rows."""
     model.eval().requires_grad_(False)
     rng = torch.Generator().manual_seed(cfg.seed)
     method = REGISTRY[cfg.method]
-    if initial_layers is None:
-        init = method.initialize(model, cfg, rng)
-    else:
-        full_init = method.initialize(model, replace(cfg, layers=initial_layers), rng)
-        init = {name if cfg.target_submodule is not None else i: full_init[name if cfg.target_submodule is not None else i]
-                for name, _, i in find_targets(model, cfg)}
     device = next(model.parameters()).device
     state = {key: {name: t.to(device).requires_grad_() for name, t in layer.items()}
-             for key, layer in init.items()}
+             for key, layer in method.initialize(model, cfg, rng).items()}
     vector = Vector(replace(cfg, dtype=torch.float32), state, {key: {} for key in state})
     optimizer = torch.optim.Adam([t for layer in state.values() for t in layer.values()], lr=cfg.learning_rate)
     if hasattr(method, "calibrate"):
         method.calibrate(model, vector, batches)
+    probe = batches[:4]
+    logger.info("SHOULD: signed_kl falls below bare_kl and stays below swapped_kl. start {}", replay_metrics(model, vector, probe))
     weights = tuple(float(batch.valid.sum()) for batch in batches)
-    history = [{"epoch": 0, **replay_metrics(model, vector, held)}] if held else []
     for epoch in range(1, cfg.epochs + 1):
         loss_sum = 0.
         for i in torch.randperm(len(batches), generator=rng).tolist():
             optimizer.zero_grad(set_to_none=True)
             loss_sum += weights[i] * _backward_pair(model, vector, batches[i])
             optimizer.step()
-        row = {"epoch": epoch, "steps": epoch * len(batches), "train_kl": loss_sum / sum(weights)}
-        assert torch.isfinite(torch.tensor(row["train_kl"])), f"nonfinite KL at epoch {epoch}"
-        if held:
-            row.update(replay_metrics(model, vector, held))
-        history.append(row)
-        logger.info("`{}` `{}`", cfg.method, row)
-    state = {key: {name: t.detach() for name, t in layer.items()} for key, layer in state.items()}
-    return Vector(cfg, state, {key: {} for key in state}), history
+        train_kl = loss_sum / sum(weights)
+        assert torch.isfinite(torch.tensor(train_kl)), f"nonfinite KL at epoch {epoch}"
+        logger.info("`{}` epoch {} steps {} train_kl {:.4f}", cfg.method, epoch, epoch * len(batches), train_kl)
+    logger.info("`{}` end {}", cfg.method, replay_metrics(model, vector, probe))
+    return Vector(cfg, {key: {name: t.detach() for name, t in layer.items()} for key, layer in state.items()},
+                  {key: {} for key in state})
 
 
 class SignedDistillation:
@@ -161,7 +147,5 @@ class SignedDistillation:
 
     @staticmethod
     def extract(model, tok, pos, neg, cfg, *, batch_size, max_length):
-        batches, _ = prepare_replay(model, tok, pos, neg, batch_size=batch_size,
-                                    max_length=max_length, rollout_tokens=cfg.rollout_tokens)
-        vector, _ = fit(model, cfg, batches)
+        vector = fit(model, cfg, prepare_replay(model, tok, pos, neg, batch_size=batch_size, max_length=max_length))
         return {key: {"shared": layer, "stacked": {}} for key, layer in vector.shared.items()}

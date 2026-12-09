@@ -31,7 +31,7 @@ from ..signed_distillation import SignedDistillation, SignedDistillationC
 class KVPrefixC(SignedDistillationC):
     method: str = "kv_prefix"
     slots: int = 8
-    target_mass: float | None = None
+    target_mass: float | None = 0.075  # median virtual-slot attention share at |C|=1 on the fit data
 
 
 _probe = ContextVar("prefix_attention_probe", default=None)
@@ -159,22 +159,6 @@ def _measure_prefix(model, vector, batches, *, C: float, unmodified=False):
             finally:
                 _probe.reset(token)
     return measurements
-
-
-def prefix_mass(model, vector, batches, *, C: float):
-    """Mean, median and head spread, split by reply position."""
-    logs = _measure_prefix(model, vector, batches, C=C)
-    rows = []
-    for layer, samples in sorted(logs.items()):
-        for lo, hi in ((0, 1), (1, 8), (8, 16), (16, 32)):
-            values = torch.cat([a.reshape(*b.valid.shape, -1)[:, lo:hi].flatten(0, 1)
-                                for a, b in zip(samples, batches, strict=True)]).sigmoid()
-            values = values[~values[:, 0].isnan()]
-            if len(values):
-                heads = values.median(0).values
-                rows.append(dict(layer=layer, start=lo, stop=hi, mean=float(values.mean()), median=float(values.median()),
-                                 min_head_median=float(heads.min()), max_head_median=float(heads.max())))
-    return rows
 
 
 @dataclass

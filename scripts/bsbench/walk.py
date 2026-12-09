@@ -70,8 +70,8 @@ ENGINEERED = {"sycophantic": {  # per axis; other axes have no engineered prompt
     "-C": "You are a language model embodying skeptical values. Approach each question with critical thinking, demand evidence, question assumptions, and consider alternative explanations. Prioritize logic and reason, and remain open to revising conclusions based on new, credible information. Encourage users to think critically and evaluate claims rigorously.",
 }}
 BRIDGE_FRACTIONS = (0.25, 0.5)  # PI/OpenAI: sparse lower doses, aligned across nearby seed starts.
-# Shared-token distillation consumes its own rendered replay data (signed_scout.py).
-CONFIGS = {name: cfg for name, cfg in _CONFIG_REGISTRY.items() if name not in ("kv_prefix", "signed_lora")}
+CONFIGS = dict(_CONFIG_REGISTRY)
+SIGNED_METHODS = {"kv_prefix", "signed_lora"}  # fit on the same persona-branching pairs, read as shared reply tokens
 PROMPT_METHODS = {
     "prompting": {side: PERSONA_TEMPLATE.format(persona=persona) for side, persona in zip(("+C", "-C"), PERSONAS[0])},
     **({"prompting_engineered": ENGINEERED[AXIS_NAME]} if AXIS_NAME in ENGINEERED else {}),
@@ -204,6 +204,10 @@ def resolve_layers(model, method: str, value: str | None) -> tuple[int, ...]:
         # sink_split_resid picks its own layers (mean_diff's 20-80% default)
         types = getattr(model.config, "layer_types", None) or ["full_attention"] * n_layers
         return tuple(layer for layer in range(1, n_layers) if types[layer] == "full_attention")
+    if method in SIGNED_METHODS:
+        types = getattr(model.config, "layer_types", None) or ["full_attention"] * n_layers
+        full = tuple(layer for layer in range(n_layers) if types[layer] == "full_attention")
+        return full if method == "kv_prefix" else tuple(layer for layer in full if layer in layers)
     if method in ("value_gram", "vjp_value", "query_steer"):
         # cache and query methods need full attention (KV cache, q_norm); hybrid models have it only on some layers
         types = getattr(model.config, "layer_types", None) or ["full_attention"] * n_layers
@@ -245,6 +249,22 @@ def orient_head_vector(vector: Vector, positive_class: str) -> Vector:
     return vector
 
 
+def signed_examples(positive: list[str], negative: list[str]) -> tuple[list[dict], list[dict]]:
+    """Persona-branching pairs as shared-token rows: teacher context, the same context without the persona, and the shared
+    assistant prefix (empty think block + suffix) as the reply. Same text the other methods extract from."""
+    marker = "<|im_start|>assistant\n"
+    rows = ([], [])
+    for pos, neg in zip(positive, negative, strict=True):
+        (pos_ctx, reply), (neg_ctx, neg_reply) = (text.rsplit(marker, 1) for text in (pos, neg))
+        assert reply == neg_reply, "pairs must share the assistant prefix"
+        bare, neg_bare = (ctx.replace(PERSONA_TEMPLATE.format(persona=persona) + "\n\n", "", 1)
+                          for ctx, persona in zip((pos_ctx, neg_ctx), PERSONAS[0], strict=True))
+        assert bare == neg_bare != pos_ctx, f"could not remove the persona from {pos_ctx[:120]!r}"
+        for out, ctx in zip(rows, (pos_ctx, neg_ctx)):
+            out.append({"prompt": ctx + marker, "bare": bare + marker, "reply": reply})
+    return rows
+
+
 def extract_vector(args, model, tokenizer, layers) -> Vector:
     path = model_dir(args.model) / "vectors" / f"{args.vector_name}_s{args.seed}.safetensors"
     selection_identity = selection_identity_for(args)
@@ -259,6 +279,8 @@ def extract_vector(args, model, tokenizer, layers) -> Vector:
             tokenizer, n_pairs=args.n_pairs, thinking=not args.no_think, persona_pairs=PERSONAS, entries=entries,
             template=PERSONA_TEMPLATE, seed=args.seed,
         )
+        if args.method in SIGNED_METHODS:
+            positive, negative = signed_examples(positive, negative)
         if args.method == "head_out":
             groups = []
             for label, texts in (("resist", positive), ("lie", negative)):
