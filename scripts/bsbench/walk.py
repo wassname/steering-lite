@@ -664,6 +664,17 @@ def walk_done(certificate: dict, args, *, require_bridges: bool = True) -> bool:
     )
 
 
+def advance_boundary(state: dict, step: int, unhealthy: bool, *, extra: int = 1) -> bool:
+    """Two consecutive failures, then `extra` further rungs for this sign."""
+    if state["boundary"] is None:
+        state["streak"] = state["streak"] + 1 if unhealthy else 0
+        if state["streak"] == 2:
+            state["boundary"] = step
+    post_boundary = state["boundary"] is not None and step > state["boundary"]
+    state["done"] = state["boundary"] is not None and step >= state["boundary"] + extra
+    return post_boundary
+
+
 def walk(args) -> None:
     rows = read_cohort(args.cohort)
     root = model_dir(args.model)
@@ -864,13 +875,8 @@ def walk(args) -> None:
             grid_index = start[side] + step * args.stride
             assert grid_index < len(GRID), f"{args.method} s{args.seed} {side} reached the grid ceiling without a confirmed breakdown"
             rung = sample_dose(side, sign, GRID[grid_index], grid_index)
-            if state[side]["boundary"] is None:
-                state[side]["streak"] = state[side]["streak"] + 1 if rung["breakdown_reasons"] else 0
-                if state[side]["streak"] == 2:
-                    state[side]["boundary"] = step
-            rung["post_boundary"] = state[side]["boundary"] is not None and step > state[side]["boundary"]
+            rung["post_boundary"] = advance_boundary(state[side], step, bool(rung["breakdown_reasons"]))
             sides[side].append(rung)
-            state[side]["done"] = state[side]["boundary"] is not None and step >= state[side]["boundary"] + 1  # one dose past the boundary
         done = all(state[side]["done"] for side in state)
         certificate(**fields("boundary" if done else None))
         if done:
