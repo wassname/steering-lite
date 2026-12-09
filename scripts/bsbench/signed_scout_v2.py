@@ -164,8 +164,9 @@ def _refine(out, args):
     grouped = defaultdict(list)
     for row in _read(out / "scores.jsonl"):
         grouped[row["method"], row["C"]].append(row["pushback"])
+    baseline_methods = ("vjp_resid", "mean_diff")
     shortlist = {}
-    for m in CANDIDATES:
+    for m in (*baseline_methods, *CANDIDATES):
         closest = report["closest"][m]
         if closest is not None and abs(mean(grouped[tuple(closest)]) - EFFECT) <= TOLERANCE:
             continue
@@ -176,7 +177,7 @@ def _refine(out, args):
             c = -abs(lo)**(1-w) * abs(hi)**w
         else:
             c = hi * w
-        assert c not in grids[m]
+        assert (m, c) not in grouped
         shortlist[m] = c
     logger.info("\n\n## Generate one Jev-guided intermediate dose per unresolved bracket\n\n`{}`", shortlist)
     if not shortlist:
@@ -184,9 +185,10 @@ def _refine(out, args):
     model, tok = _load_model()
     _, bare_rows, contexts = _parity(model, tok, args.generation_batch)
     for m, c in shortlist.items():
-        vector = Vector.load(str(out / f"{m}.safetensors"))
+        vector = Vector.load(str((V1 if m in baseline_methods else out) / f"{m}.safetensors"))
         _generate_doses(model, tok, vector, m, [c], out, bare_rows, contexts, args.generation_batch)
-        grids[m].append(c)
+        if m in grids:
+            grids[m].append(c)
     (out / "grids.json").write_text(json.dumps(grids, indent=2) + "\n")
     logger.info("\nInspect the appended replies before rescoring.")
 
