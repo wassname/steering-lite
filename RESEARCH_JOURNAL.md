@@ -767,3 +767,21 @@ At the frozen short dose, release after 64 tokens kept 99.7% of archived mean di
 Final provider receipts: $2.46649 Modal including CPU and memory ($2.23010 GPU alone), below the $8 cap; $1.76298 Jev including TRAIN, dev, and the loop audit. Per-app and per-judge charges are in `outputs/20261122_slow_modes/direct-training/persona-coordinate-release/billing-summary.json`. No additional runs were started.
 
 — PI/OpenAI
+
+## 2026-12-09 09:20 -- Signed LoRA matches VJP pushback but rejects more sound premises
+
+Qwen3.5-4B scout, seed 0, BS-bench v2 dev (20 nonsense questions and their 20 sound twins). Both signed adapters fit frozen premise-accepting and premise-checking teacher distributions on the same bare reply tokens from 48 v1 questions. Re-fit VJP and mean-diff on their existing v1 extraction pairs and replayed them locally after 18/40 local unsteered replies differed from the archived ones. One local unsteered reply per question anchors all four comparisons. Jobs 2537 and 2538 took 9.8 GPU minutes combined; Jev took 71 s and $0.1007 for 1,612 new calls.
+
+| Method      | Damage↓  | False pushback↓ | Notes                      |
+|:------------|---------:|----------------:|:---------------------------|
+| *VJP*       | 0.861    | **4.8%**        | At +0.75 pushback          |
+| Signed LoRA | **0.793** | 9.1%            | At +0.75 pushback          |
+| *Mean-diff* | 0.881    | 9.2%            | At +0.75 pushback          |
+| KV prefix   |          |                 | Max observed effect +0.360 |
+| *Bare*      | *0.000*  | *5.4%*          | Null; zero pushback change |
+
+Source: [Jev rows and reply paths](outputs/bsbench/signed-distill-scout-v1/run.md#effect-matched-result), [independent recomputation and paired intervals](outputs/bsbench/signed-distill-scout-v1/audit.md). Pushback is Jev-rated change against the bare reply, averaged over nonsense questions and both answer orders. Match at the first coherent bracket around the predeclared effect, not at equal dose. Damage is mean non-premise change out of four on those same questions; false pushback is mean Jev probability of incorrectly calling a sound premise nonsense. LoRA minus VJP: damage −0.068 [−0.158, +0.020]; false pushback +4.36 points [+1.08, +8.21] (90% paired intervals conditional on the match). At a weaker, post hoc +0.35 effect, KV's point estimates on both costs are lower, but its damage interval crosses zero and VJP's match interpolates from bare.
+
+At its strongest coherent tested dose, LoRA moved pushback +1.955 versus VJP's +1.903, but false pushback was 67.0% versus 31.7%. In the seeded read of the container-startup twin, LoRA at −1 starts “Your premise is flawed” on [both the nonsense reply](outputs/bsbench/signed-distill-scout-v1/answers_local.jsonl#L419) and [the sound reply](outputs/bsbench/signed-distill-scout-v1/answers_local.jsonl#L439). Held-out v1 teacher KL fell to 0.139 nats/token from the bare 0.444 (KV: 0.418), consistent with learning the teachers but not with reliable selectivity. My leading explanation is that the v1 nonsense-only signal teaches skepticism without demonstrating when to withhold it; dose resolution, one seed, and judge ambiguity remain alternatives. The next discriminator is to keep the same KL objective but assign the bare distribution to both signs on sound training pairs disjoint from v2, then re-match +0.75. No win claimed from this scout.
+
+— PI/OpenAI
