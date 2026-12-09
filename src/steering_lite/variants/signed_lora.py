@@ -23,7 +23,7 @@ from ..target import find_targets
 class SignedLoRAC(SignedDistillationC):
     method: str = "signed_lora"
     target_submodule: str = r"self_attn\.o_proj"
-    learning_rate: float = 0.003
+    learning_rate: float = 0.003  # untuned
 
 
 @register

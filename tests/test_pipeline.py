@@ -122,7 +122,7 @@ def _train(model, tok, pos, neg, cfg, **kwargs):
         pos, neg = _head_examples(model, tok, pos, neg)
     if cfg.method in DISTILLED:
         bare = ["Question: Is this correct? Answer:", "Question: Is that assumption valid? Answer:"]
-        pos, neg = ([{"prompt": f"{persona}\n{q}", "bare": q, "reply": " Yes it is"} for persona, q in zip(group[:2], bare, strict=True)]
+        pos, neg = ([{"prompt": f"{persona}\n{q}", "bare": q} for persona, q in zip(group[:2], bare, strict=True)]
                     for group in (pos, neg))
     return sl.train(model, tok, pos, neg, cfg, **kwargs)
 

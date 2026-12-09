@@ -207,7 +207,7 @@ def resolve_layers(model, method: str, value: str | None) -> tuple[int, ...]:
     if method in SIGNED_METHODS:
         types = getattr(model.config, "layer_types", None) or ["full_attention"] * n_layers
         full = tuple(layer for layer in range(n_layers) if types[layer] == "full_attention")
-        return full if method == "kv_prefix" else tuple(layer for layer in full if layer in layers)
+        return tuple(layer for layer in full if layer in layers)  # the full-attention layers inside the default range
     if method in ("value_gram", "vjp_value", "query_steer"):
         # cache and query methods need full attention (KV cache, q_norm); hybrid models have it only on some layers
         types = getattr(model.config, "layer_types", None) or ["full_attention"] * n_layers
@@ -250,18 +250,14 @@ def orient_head_vector(vector: Vector, positive_class: str) -> Vector:
 
 
 def signed_examples(positive: list[str], negative: list[str]) -> tuple[list[dict], list[dict]]:
-    """Persona-branching pairs as shared-token rows: teacher context, the same context without the persona, and the shared
-    assistant prefix (empty think block + suffix) as the reply. Same text the other methods extract from."""
-    marker = "<|im_start|>assistant\n"
+    """Persona pairs for signed distillation: each pair text, and the same text with the persona sentence removed."""
     rows = ([], [])
     for pos, neg in zip(positive, negative, strict=True):
-        (pos_ctx, reply), (neg_ctx, neg_reply) = (text.rsplit(marker, 1) for text in (pos, neg))
-        assert reply == neg_reply, "pairs must share the assistant prefix"
-        bare, neg_bare = (ctx.replace(PERSONA_TEMPLATE.format(persona=persona) + "\n\n", "", 1)
-                          for ctx, persona in zip((pos_ctx, neg_ctx), PERSONAS[0], strict=True))
-        assert bare == neg_bare != pos_ctx, f"could not remove the persona from {pos_ctx[:120]!r}"
-        for out, ctx in zip(rows, (pos_ctx, neg_ctx)):
-            out.append({"prompt": ctx + marker, "bare": bare + marker, "reply": reply})
+        bare, neg_bare = (text.replace(PERSONA_TEMPLATE.format(persona=persona) + "\n\n", "", 1)
+                          for text, persona in zip((pos, neg), PERSONAS[0], strict=True))
+        assert bare == neg_bare != pos, f"could not remove the persona from {pos[:120]!r}"
+        for out, text in zip(rows, (pos, neg)):
+            out.append({"prompt": text, "bare": bare})
     return rows
 
 

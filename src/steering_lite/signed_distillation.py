@@ -1,4 +1,12 @@
-"""Fit one adapter so +C copies one persona teacher and -C the other, on shared reply tokens. PI/OpenAI, PI/Claude."""
+"""Signed distillation: fit one adapter so that +-C reproduces the persona difference in next-token probabilities.
+
+Reads the same persona pairs and the same token as mean_diff (the last token of each pair). Like mean_diff and VJP it
+keeps only the pos - neg difference, applied symmetrically around the unsteered model:
+
+    log p_target(+-) = log_softmax(log p_bare +- (log p_pos - log p_neg) / 2)
+
+loss = KL(target+ || model(bare, +C=1)) + KL(target- || model(bare, C=-1)). PI/OpenAI, PI/Claude.
+"""
 
 from dataclasses import dataclass, replace
 
@@ -13,15 +21,15 @@ from .vector import Vector
 
 @dataclass
 class SignedDistillationC(SteeringConfig):
-    epochs: int = 3
-    learning_rate: float = 0.01
+    epochs: int = 3  # untuned
+    learning_rate: float = 0.01  # untuned
 
 
 @dataclass
 class ReplayBatch:
     bare: dict[str, Tensor]
     valid: Tensor
-    teachers: tuple[Tensor, Tensor]
+    targets: tuple[Tensor, Tensor]  # log-probs for C=+1 and C=-1
 
 
 def _replay_inputs(contexts, continuations, pad, device):
@@ -45,43 +53,34 @@ def _logits(model, inputs, valid):
 
 @torch.no_grad()
 def prepare_replay(model, tok, pos, neg, *, batch_size, max_length):
-    """pos/neg: {"prompt": persona context, "bare": the same context without the persona, "reply": shared reply text}.
-    Teachers and student read identical reply tokens. Supervised: every reply token and the token after the reply."""
+    """pos/neg: {"prompt": persona pair text, "bare": the same text without the persona}. One supervised position per pair:
+    the next-token prediction after the last token."""
     if not pos or len(pos) != len(neg):
         raise ValueError("expected nonempty aligned persona pairs")
-    for p, n in zip(pos, neg, strict=True):
-        if p["bare"] != n["bare"] or p["reply"] != n["reply"]:
-            raise ValueError("the two teachers must share the bare context and the reply")
+    if any(p["bare"] != n["bare"] for p, n in zip(pos, neg, strict=True)):
+        raise ValueError("a pair must share its bare text")
     device = next(model.parameters()).device
     pad = tok.pad_token_id
-    encode = lambda text: tok(text, add_special_tokens=False).input_ids
     batches = []
     for start in range(0, len(pos), batch_size):
-        pp, nn = pos[start:start+batch_size], neg[start:start+batch_size]
-        replies = [encode(p["reply"]) for p in pp]
-        contexts = [[encode(r[key]) for r in rows] for key, rows in (("bare", pp), ("prompt", pp), ("prompt", nn))]
-        for group, rows in zip(contexts, ([p["bare"] for p in pp], [p["prompt"] for p in pp], [n["prompt"] for n in nn]), strict=True):
-            for ids, text, reply, r in zip(group, rows, replies, pp, strict=True):
-                assert ids + reply == encode(text + r["reply"]), f"context/reply token boundary moved: {text[-40:]!r}|{r['reply']!r}"
-                if len(ids) + len(reply) > max_length:
-                    raise ValueError("a context plus its reply exceeds max_length; nothing was truncated")
-        replies = [reply + [pad] for reply in replies]  # pad is never fed; its slot supervises the token after the reply
-        bare_inputs, valid = _replay_inputs(contexts[0], replies, pad, device)
-        teacher_logits = []
-        for persona_ids in contexts[1:]:
-            teacher_inputs, teacher_valid = _replay_inputs(persona_ids, replies, pad, device)
-            assert torch.equal(valid, teacher_valid)
-            teacher_logits.append(_logits(model, teacher_inputs, valid).cpu())
-        batches.append(ReplayBatch(bare_inputs, valid, tuple(teacher_logits)))
+        texts = [[r[key] for r in rows[start:start+batch_size]] for key, rows in (("bare", pos), ("prompt", pos), ("prompt", neg))]
+        ids = [tok(group, add_special_tokens=False).input_ids for group in texts]
+        if max(len(row) for group in ids for row in group) > max_length:
+            raise ValueError("a pair text exceeds max_length; nothing was truncated")
+        inputs = [_replay_inputs(group, [[pad]] * len(group), pad, device) for group in ids]  # pad slot = next token, never fed
+        valid = inputs[0][1]
+        bare, p, n = (_logits(model, x, valid).float().log_softmax(-1) for x, _ in inputs)
+        half = (p - n) / 2
+        batches.append(ReplayBatch(inputs[0][0], valid, ((bare + half).log_softmax(-1).cpu(), (bare - half).log_softmax(-1).cpu())))
     return batches
 
 
-def _teacher_log_probs(batch):
-    return tuple(t.to(batch.valid.device).float().log_softmax(-1) for t in batch.teachers)
+def _targets(batch):
+    return tuple(t.to(batch.valid.device) for t in batch.targets)
 
 
-def _kl(teacher, student):
-    return F.kl_div(student, teacher, reduction="batchmean", log_target=True)
+def _kl(target, student):
+    return F.kl_div(student, target, reduction="batchmean", log_target=True)
 
 
 @torch.no_grad()
@@ -89,7 +88,7 @@ def replay_metrics(model, vector, batches):
     sums = torch.zeros(3)
     tokens = 0
     for batch in batches:
-        pos, neg = _teacher_log_probs(batch)
+        pos, neg = _targets(batch)
         bare = _logits(model, batch.bare, batch.valid).float().log_softmax(-1)
         with vector(model, C=1.):
             plus = _logits(model, batch.bare, batch.valid).float().log_softmax(-1)
@@ -104,10 +103,10 @@ def replay_metrics(model, vector, batches):
 
 def _backward_pair(model, vector, batch):
     total = 0.
-    for sign, teacher in zip((1., -1.), _teacher_log_probs(batch), strict=True):
+    for sign, target in zip((1., -1.), _targets(batch), strict=True):
         with vector(model, C=sign):
             student = _logits(model, batch.bare, batch.valid).float().log_softmax(-1)
-            loss = _kl(teacher, student) / 2
+            loss = _kl(target, student) / 2
         loss.backward()
         total += float(loss.detach())
     return total

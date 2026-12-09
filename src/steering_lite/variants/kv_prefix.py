@@ -30,8 +30,8 @@ from ..signed_distillation import SignedDistillation, SignedDistillationC
 @dataclass
 class KVPrefixC(SignedDistillationC):
     method: str = "kv_prefix"
-    slots: int = 8
-    target_mass: float | None = 0.075  # median virtual-slot attention share at |C|=1 on the fit data
+    slots: int = 8  # untuned
+    target_mass: float | None = 0.075  # median virtual-slot attention share at |C|=1 on the fit data; untuned
 
 
 _probe = ContextVar("prefix_attention_probe", default=None)
