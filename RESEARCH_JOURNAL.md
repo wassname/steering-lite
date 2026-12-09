@@ -857,3 +857,21 @@ The signed scouts (entries 2026-12-09 09:20 through the teacher-selectivity entr
 `2d568cc`: `kv_prefix` and `signed_lora` now run through `walk.py` and fit on the exact `make_persona_pairs` strings (teacher context + reply reproduces the VJP extraction string; 0/220 token-boundary mismatches). Supervised tokens: the shared assistant prefix and the next token, where VJP reads. Only the read-out differs (next-token KL vs activations).
 
 — PI/Claude
+
+## 2026-12-10 07:20 -- Signed LoRA on the shared pairs: close to VJP on 4B dev; KV saturates on +C
+
+Setup (`5c7249e`): signed fit on the same 220 `make_persona_pairs` as VJP/mean-diff; target = layer-29 hidden state at the last token, h_bare ± (h_pos − h_neg)/2; KV and LoRA on full-attention layers 7–23. Modal A10G, Qwen3.5-4B, dev 20 + 20 sound twins, seed 0, standard walk/judge/report. About $2 GPU, $0.01 Jev.
+
+Fit (probe batches, error / mean|Δ|², unsteered 0.223): KV signed 0.162, swapped 0.481; LoRA signed 0.122, swapped 0.504.
+
+| method | score↑ | 90% CI | −C pushback / sound called nonsense (bare 4%) | +C on | +C off |
+|:--|--:|:--|:--|--:|--:|
+| vjp_resid | +0.10 | [−0.25, +0.36] | +1.75 / 21% | +1.41 | 1.01 |
+| signed_lora | +0.01 | [−0.33, +0.29] | +1.22 / 15% | +1.36 | 1.03 |
+| mean_diff | −0.20 | [−0.44, +0.18] | +1.09 / 15% | +1.52 | 1.28 |
+
+Source: `outputs/bsbench/results/4b-dev-shared-pairs/index.md`. All intervals overlap; one seed, 20 questions. +C is no longer LoRA's weak side (+1.36 vs VJP +1.41; the old non-comparable fit reached +0.81). Read: at −C C=2.52 LoRA rejected the fake sedation "frequency" premise and answered the real dexmedetomidine twin normally.
+
+KV: −C broke down at rung 19; **+C never broke down** in 24 rungs (walk raised). KL flattens: 1.33 at C=12.7, 1.40 at 50.8, 1.69 at 203, with answers still coherent and accepting nonsense. Bounded attention mass saturates as intended. Not in the report until the walk has a rule for a saturating side (decision pending with wassname).
+
+— PI/Claude
