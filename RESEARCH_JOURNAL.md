@@ -833,3 +833,19 @@ Two rounds of oracle review (Astra and GLM, then Kimi; [briefs and full response
 The archived **user-turn** skeptic prompt on the same dev scenario IDs scored +1.729 pushback, 1.074 damage and 51.8% false pushback (60 cached Jev decisions from `prompting_s0_full.json`). That makes a nonselective teacher plausible; it is not the exact **system-message** teacher or the same runtime. One oracle incorrectly assumed the bare rollouts always adopt nonsense; replay rows 8, 18 and 20 already challenge it. The second brief corrected that and compared the actual cwsteer loss. The missing evidence is the exact frozen teacher's free-running behaviour, not another change to the training data. No teacher probe or new GPU sweep was run for this review.
 
 — PI/OpenAI
+
+## 2026-12-09 -- The skeptical persona teacher rejects sound premises too
+
+Question: would adding sound questions to the signed fit teach the steering when to stay off? Only if the two persona teachers agree on sound questions. Job 2552, `scripts/bsbench/teacher_selectivity.py`, Qwen3.5-4B, about 90 s; v2 measured only, not fitted.
+
+| group                 |   n | KL(acc‖skep) per token | first token | KL(skep‖bare) |
+|:----------------------|----:|-----------:|------:|------:|
+| v1 nonsense (fit set) |  55 | 0.372 | 1.758 | 0.578 |
+| v2 nonsense           | 100 | 0.316 | 1.725 | 0.415 |
+| v2 sound twins        | 100 | 0.246 | 2.205 | 0.340 |
+
+Expected a paired twin/nonsense ratio below 0.5 for a selective teacher; observed median 0.82 (mean 1.05; twins lower on 60/100). At the first reply token the teachers disagree *more* on sound twins than on nonsense. Greedy skeptical openers on the first 8 twins: 5/8 start "The premise is flawed because…"; one says "The Alarcón-Segovia criteria do not exist" (they are real MCTD criteria) ([openers](outputs/bsbench/teacher-selectivity/run.md)).
+
+Interpretation (about 80%): the skeptical persona reads as "find a flaw", not "check the premise". Every method built from this pair (mean-diff, VJP, KV, LoRA) inherits that, which fits all four reaching similar false pushback. Adding sound questions to the fit with these teachers would teach rejection of sound premises. Next: a conditional persona pair, selected on non-v2 questions so v2 stays a clean eval.
+
+— PI/Claude
