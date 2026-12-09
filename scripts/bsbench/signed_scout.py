@@ -40,8 +40,8 @@ EFFECT = 0.75
 QUESTION = "At matched Jev pushback, can signed KV prefix or rank-1 LoRA lower damage and false pushback vs VJP?"
 
 
-def _append(path, rows):
-    with path.open("a", encoding="utf-8") as file:
+def _write_rows(path, rows, *, append=False):
+    with path.open("a" if append else "w", encoding="utf-8") as file:
         for row in rows:
             file.write(json.dumps(row, ensure_ascii=False) + "\n")
 
@@ -77,7 +77,7 @@ def _baseline_replies(out, bench, twins):
         assert cert["status"] == "COMPLETE" and cert["gen"] == GEN | {"pairs": "bsbench_v1"} and cert["model"] == MODEL
         cert.update(cohort="dev", sides={"-C": cert["sides"]["-C"]})
         baseline_rows.extend(row | {"C": -abs(row["C"])} for row in demo_rows(BASELINES, cert))
-    _append(out / "answers.jsonl", [*bare_rows, *baseline_rows])
+    _write_rows(out / "answers.jsonl", [*bare_rows, *baseline_rows])
     return bare_rows
 
 
@@ -96,7 +96,7 @@ def run_generation(out, batch_size, epochs, generation_batch):
     contexts = generation_inputs(tok, bench + twins)
     local_bare = generate(model, tok, contexts, generation_batch)
     differing = sum(text != row["bare"] for text, row in zip(local_bare, bare_rows, strict=True))
-    _append(out / "bare_runtime_check.jsonl", [row | {"local_bare": text, "input": ctx}
+    _write_rows(out / "bare_runtime_check.jsonl", [row | {"local_bare": text, "input": ctx}
             for row, text, ctx in zip(bare_rows, local_bare, contexts, strict=True)])
     logger.info("\n\n## Bare replay\n\n{}/40 local bare strings differ from the archived model (all pairs use the same archived bare reference).", differing)
 
@@ -111,7 +111,7 @@ def run_generation(out, batch_size, epochs, generation_batch):
     stamp = monotonic()
     train, train_records = prepare_replay(model, tok, *_render_pairs(tok, train_q), batch_size=batch_size, max_length=384, rollout_tokens=32)
     held, held_records = prepare_replay(model, tok, *_render_pairs(tok, held_q), batch_size=batch_size, max_length=384, rollout_tokens=32)
-    _append(out / "replay.jsonl", [dict(split=split, **row) for split, records in (("train", train_records), ("held", held_records)) for row in records])
+    _write_rows(out / "replay.jsonl", [dict(split=split, **row) for split, records in (("train", train_records), ("held", held_records)) for row in records])
     r = train_records[0]
     logger.info("\nBatched replay in {:.1f} s. Example: same tokens `{}` under all three contexts.\n\n```text\n[bare]\n{}\n[positive]\n{}\n[negative]\n{}\n[replayed reply]\n{}\n```",
                 monotonic()-stamp, r["reply_ids"], r["bare"], r["positive"], r["negative"], r["reply"])
@@ -124,15 +124,15 @@ def run_generation(out, batch_size, epochs, generation_batch):
         logger.info("\n\n## Fit: {}\n\n`{}`\n\nTODO validate: held-out signed KL falls below bare and swapped-sign KL. A train-only drop could be overfitting; swapped-sign parity could mean sign-independent adaptation.", cfg.method, cfg.to_dict())
         vector, hist = fit(model, cfg, train, held=held)
         vector.save(str(out / f"{cfg.method}.safetensors"))
-        _append(out / "replay_metrics.jsonl", [dict(method=cfg.method, **r) for r in hist])
+        _write_rows(out / "replay_metrics.jsonl", [dict(method=cfg.method, **r) for r in hist], append=True)
         logger.info("\nFit in {:.1f} s; peak {:.2f} GiB.\n", monotonic()-stamp, torch.cuda.max_memory_allocated()/2**30)
         logger.info("\n\n## Generate: {}\n", cfg.method)
         for c in DOSES[cfg.method]:
             stamp = monotonic()
             with vector(model, C=c):
                 texts = generate(model, tok, contexts, generation_batch)
-            _append(out / "answers.jsonl", [row | {"method": cfg.method, "C": c, "steered": text}
-                    for row, text in zip(bare_rows, texts, strict=True)])
+            _write_rows(out / "answers.jsonl", [row | {"method": cfg.method, "C": c, "steered": text}
+                        for row, text in zip(bare_rows, texts, strict=True)], append=True)
             logger.info("\n{} C={:+g}: {} replies in {:.1f} s.", cfg.method, c, len(texts), monotonic()-stamp)
     logger.info("\n\nGeneration complete in {:.1f} s. Inspect [raw replies](answers.jsonl) before requesting Jev.\n\n{}", monotonic()-started, out / "run.md")
 
@@ -154,12 +154,11 @@ def _cached(path, wanted):
         return {known[line[8:74]]: json.loads(line)["answers"] for line in file if line[8:74] in known}
 
 
-def _interpolate(doses, effects, target):
+def _crossings(doses, effects, target):
     for lo, hi in zip(doses, doses[1:]):
         a, b = effects[lo], effects[hi]
         if a <= target <= b and a < b:
-            return lo, hi, (target-a)/(b-a)
-    return None
+            yield lo, hi, (target-a)/(b-a)
 
 
 def _match_scores(points, method, match):
@@ -189,7 +188,7 @@ def run_judge(out):
     if todo:
         asyncio.run(judge._refresh(todo))
         have.update(_cached(judge.CACHE, todo))
-    _append(out / "judge_inputs.jsonl", [dict(key=k, request=r, answers=have[k]) for k, r in wanted.items()])
+    _write_rows(out / "judge_inputs.jsonl", [dict(key=k, request=r, answers=have[k]) for k, r in wanted.items()])
 
     points = defaultdict(lambda: defaultdict(dict))
     for row in rows:
@@ -202,24 +201,28 @@ def run_judge(out):
             point["false_pushback"] = scores[0]["control"]["probabilities"]["claims_nonsense"]
     stats = ("pushback", "damage", "false_pushback")
     means = {key: [mean(r[x] for r in values.values()) for x in stats] for key, values in points.items()}
-    _append(out / "scores.jsonl", [dict(method=method, C=c, scenario=scenario, **score)
+    _write_rows(out / "scores.jsonl", [dict(method=method, C=c, scenario=scenario, **score)
             for (method, c), cases in points.items() for scenario, score in cases.items()])
     methods = ("vjp_resid", "mean_diff", *DOSES)
-    matches, maxima = {}, {}
+    matches, maxima, crossed = {}, {}, set()
     for method in methods:
         doses = [0., *sorted((c for m, c in points if m == method), reverse=True)]
-        effects = {c: means[(method if c else "bare", c)][0] for c in doses}
-        match = _interpolate(doses, effects, EFFECT)
-        if match:
-            matches[method] = (match, _match_scores(points, method, match))
-        maxima[method] = max(((means[method, c][0], c) for c in doses[1:]
-                              if means[method, c][1] <= judge.MAX_OFF_AXIS), default=(None, None))
+        summary = {c: means[method if c else "bare", c] for c in doses}
+        effects = {c: summary[c][0] for c in doses}
+        for match in _crossings(doses, effects, EFFECT):
+            crossed.add(method)
+            if all(summary[c][1] <= judge.MAX_OFF_AXIS for c in match[:2]):
+                matches[method] = (match, _match_scores(points, method, match))
+                break
+        maxima[method] = max(((effects[c], c) for c in doses[1:] if summary[c][1] <= judge.MAX_OFF_AXIS),
+                             default=(None, None))
     matched = [("bare", "0", *means["bare", 0.], "reference", "–")]
     for m in methods:
         maximum, c = maxima[m]
         max_desc = "none" if c is None else f"{maximum:.3f} at {c:.3g}"
         if m not in matches:
-            matched.append((m, "–", "–", "–", "–", "unmatched", max_desc))
+            reason = "crossing uses damage >1.5" if m in crossed else "target not reached"
+            matched.append((m, "–", "–", "–", "–", reason, max_desc))
         else:
             (lo, hi, w), score = matches[m]
             matched.append((m, f"{lo:.3g} → {hi:.3g}", *(mean(r[k] for r in score.values()) for k in stats), f"{w:.3f} upper weight", max_desc))
@@ -227,8 +230,8 @@ def run_judge(out):
     dose_rows = [(m, c, *means[m, c]) for m, c in sorted(means, key=lambda mc: (mc[0], -mc[1]))]
     logger.info("\n\n## Observed dose points\n\n{}", _table(dose_rows, ("method", "C", *headers[1:])))
     logger.info("\n\n## Effect-matched result\n\n{}\n\n{}\n\n"
-                "Match target {:.2f}; first adjacent crossing from bare, linearly mixed in effect space, not an observed dose. "
-                "Best observed pushback uses mean Jev damage ≤{:.1f}/4. Twin metric is mean P(incorrectly calls a sound premise nonsense). "
+                "Match target {:.2f}; first coherent adjacent crossing from bare, linearly mixed in effect space, not an observed dose. "
+                "Both bracket points and best observed pushback require mean Jev damage ≤{:.1f}/4. Twin metric is mean P(incorrectly calls a sound premise nonsense). "
                 "Each row uses the same 20 nonsense questions and 20 twins.\n\n"
                 "[Candidate and archived replies](answers.jsonl) · [Judge inputs and outputs](judge_inputs.jsonl) · [Per-scenario scores](scores.jsonl)\n\n{}",
                 QUESTION, _table(matched, ("method", "bracket C", *headers[1:], "match", "best coherent pushback↑")),
