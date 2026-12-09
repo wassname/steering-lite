@@ -8,6 +8,7 @@ from torch import Tensor
 from torch.nn import functional as F
 
 from .config import REGISTRY, SteeringConfig
+from .target import find_targets
 from .vector import Vector
 
 
@@ -43,7 +44,7 @@ def _logits(model, inputs, valid):
 
 
 @torch.no_grad()
-def prepare_replay(model, tok, pos, neg, *, batch_size, max_length, rollout_tokens):
+def prepare_replay(model, tok, pos, neg, *, batch_size, max_length, rollout_tokens, bare_targets=False):
     """pos/neg pair the rendered persona prompt with the identical rendered bare prompt."""
     if not pos or len(pos) != len(neg):
         raise ValueError("expected nonempty aligned persona pairs")
@@ -69,11 +70,15 @@ def prepare_replay(model, tok, pos, neg, *, batch_size, max_length, rollout_toke
         replies = [row[:next((i + 1 for i, token in enumerate(row) if token in eos), len(row))]
                    for row in generated[:, width:].tolist()]
         bare_inputs, valid = _replay_inputs(contexts[0], replies, pad, device)
-        teacher_logits = []
-        for persona_ids in contexts[1:]:
-            teacher_inputs, teacher_valid = _replay_inputs(persona_ids, replies, pad, device)
-            assert torch.equal(valid, teacher_valid)
-            teacher_logits.append(_logits(model, teacher_inputs, valid).cpu())
+        if bare_targets:
+            bare_logits = _logits(model, bare_inputs, valid).cpu()
+            teacher_logits = (bare_logits, bare_logits)
+        else:
+            teacher_logits = []
+            for persona_ids in contexts[1:]:
+                teacher_inputs, teacher_valid = _replay_inputs(persona_ids, replies, pad, device)
+                assert torch.equal(valid, teacher_valid)
+                teacher_logits.append(_logits(model, teacher_inputs, valid).cpu())
         batches.append(ReplayBatch(bare_inputs, valid, tuple(teacher_logits)))
         records.extend(dict(bare=b, positive=p, negative=n, reply_ids=y, reply=tok.decode(y))
                        for b, p, n, y in zip(bare, *texts, replies, strict=True))
@@ -106,31 +111,51 @@ def replay_metrics(model, vector, batches):
     return dict(zip(("bare_kl", "signed_kl", "swapped_kl"), (sums / tokens).tolist(), strict=True))
 
 
-def fit(model, cfg, batches, *, held=()):
-    """Only adapter tensors receive gradients. Both signs see identical replay rows."""
+def _backward_pair(model, vector, batch, weight):
+    total = 0.
+    for sign, teacher in zip((1., -1.), _teacher_log_probs(batch), strict=True):
+        with vector(model, C=sign):
+            student = _logits(model, batch.bare, batch.valid).float().log_softmax(-1)
+            loss = _kl(teacher, student) / 2
+        (weight * loss).backward()
+        total += float(loss.detach())
+    return total
+
+
+def fit(model, cfg, batches, *, held=(), initial_layers=None, anchors=()):
+    """Anchor batches add bare-target tokens without changing the replay order or step count."""
     model.eval().requires_grad_(False)
     rng = torch.Generator().manual_seed(cfg.seed)
-    init = REGISTRY[cfg.method].initialize(model, cfg, rng)
+    method = REGISTRY[cfg.method]
+    if initial_layers is None:
+        init = method.initialize(model, cfg, rng)
+    else:
+        full_init = method.initialize(model, replace(cfg, layers=initial_layers), rng)
+        init = {name if cfg.target_submodule is not None else i: full_init[name if cfg.target_submodule is not None else i]
+                for name, _, i in find_targets(model, cfg)}
     device = next(model.parameters()).device
     state = {key: {name: t.to(device).requires_grad_() for name, t in layer.items()}
              for key, layer in init.items()}
     vector = Vector(replace(cfg, dtype=torch.float32), state, {key: {} for key in state})
     optimizer = torch.optim.Adam([t for layer in state.values() for t in layer.values()], lr=cfg.learning_rate)
+    if hasattr(method, "calibrate"):
+        method.calibrate(model, vector, batches)
+    weights = tuple(float(batch.valid.sum()) for batch in batches)
+    anchor_tokens = sum(float(batch.valid.sum()) for batch in anchors)
+    anchor_weight = anchor_tokens / sum(weights)
     history = [{"epoch": 0, **replay_metrics(model, vector, held)}] if held else []
     for epoch in range(1, cfg.epochs + 1):
-        loss_sum, count = 0.0, 0
-        for i in torch.randperm(len(batches), generator=rng).tolist():
-            batch = batches[i]
+        loss_sum, anchor_sum = 0., 0.
+        for step, i in enumerate(torch.randperm(len(batches), generator=rng).tolist()):
             optimizer.zero_grad(set_to_none=True)
-            for sign, teacher in zip((1., -1.), _teacher_log_probs(batch), strict=True):
-                with vector(model, C=sign):
-                    student = _logits(model, batch.bare, batch.valid).float().log_softmax(-1)
-                    loss = _kl(teacher, student) / 2
-                loss.backward()
-                loss_sum += float(loss.detach()) * len(teacher)
-            count += len(teacher)
+            loss_sum += weights[i] * _backward_pair(model, vector, batches[i], 1.)
+            if anchors:
+                anchor = anchors[(step + (epoch - 1) * len(batches)) % len(anchors)]
+                anchor_sum += _backward_pair(model, vector, anchor, anchor_weight)
             optimizer.step()
-        row = {"epoch": epoch, "train_kl": loss_sum / count}
+        row = {"epoch": epoch, "steps": epoch * len(batches), "train_kl": loss_sum / sum(weights)}
+        if anchors:
+            row.update(anchor_kl=anchor_sum / len(batches), anchor_weight=anchor_weight)
         assert torch.isfinite(torch.tensor(row["train_kl"])), f"nonfinite KL at epoch {epoch}"
         if held:
             row.update(replay_metrics(model, vector, held))

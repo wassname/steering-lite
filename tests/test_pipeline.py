@@ -88,7 +88,7 @@ def _make_cfg(method: str, layers=(1,)) -> sl.SteeringConfig:
         "vjp_resid":            sl.VjpResidC(**{**common, "layers": (0,)}, target_layer=1, skip_first=0),
         "vjp_value":            sl.VjpValueC(**{**common, "layers": (0,)}, target_layer=1, skip_first=0),
         "query_steer":          sl.QuerySteerC(**common),
-        "kv_prefix":            sl.KVPrefixC(**{**common, "layers": (2,)}, epochs=2, rollout_tokens=4),
+        "kv_prefix":            sl.KVPrefixC(**{**common, "layers": (2,)}, epochs=2, rollout_tokens=4, target_mass=0.075),
         "signed_lora":          sl.SignedLoRAC(**{**common, "layers": (2,)}, epochs=2, rollout_tokens=4),
         "head_out":             sl.HeadOutC(**common, n_select=2, ig_items=2, curve_items=2, ig_steps=2, min_change=1e-9),
         # nu_scale / r_scale given: skip the in-extraction iso-KL calibration (slow on CPU; exercised by just smoke-bsbench)

@@ -217,10 +217,10 @@ def _match_scores(points, method, match):
 
 
 def _table(rows, headers, decimals=".3f"):
-    return tabulate(rows, headers=headers, tablefmt="pipe", floatfmt=decimals)
+    return tabulate(rows, headers=headers, tablefmt="pipe", floatfmt=decimals, missingval="—")
 
 
-def run_judge(out):
+def run_judge(out, candidate_grids=DOSES, *, prior_cache=()):
     rows = _read(out / "answers_local.jsonl")
     found = defaultdict(list)
     for row in rows:
@@ -229,12 +229,13 @@ def run_judge(out):
     baselines = {method: tuple(-abs(r["coefficient"]) for r in json.loads(
         (BASELINES / "walks" / f"{method}_s0_full.json").read_text())["sides"]["-C"])
                  for method in ("vjp_resid", "mean_diff")}
-    assert all((method, c, kind) in found for method, grid in (DOSES | baselines).items()
+    assert all((method, c, kind) in found for method, grid in (candidate_grids | baselines).items()
                for c in grid for kind in ("bench", "control"))
     wanted = {judge.key(r): r for row in rows for r in _requests(row)}
-    have = _cached(judge.CACHE, wanted)
+    have = {}
+    for cache in (out / "jev.jsonl", *prior_cache, judge.CACHE):
+        have.update(_cached(cache, wanted.keys() - have.keys()))
     judge.CACHE = out / "jev.jsonl"
-    have.update(_cached(judge.CACHE, wanted.keys() - have.keys()))
     todo = {k: r for k, r in wanted.items() if k not in have}
     logger.info("\n\n## Jev\n\n{} requests; {} cached; {} new.", len(wanted), len(have), len(todo))
     if todo:
@@ -255,7 +256,7 @@ def run_judge(out):
     means = {key: [mean(r[x] for r in values.values()) for x in stats] for key, values in points.items()}
     _write_rows(out / "scores.jsonl", [dict(method=method, C=c, scenario=scenario, **score)
             for (method, c), cases in points.items() for scenario, score in cases.items()])
-    methods = ("vjp_resid", "mean_diff", *DOSES)
+    methods = ("vjp_resid", "mean_diff", *candidate_grids)
     matches, maxima, crossed = {}, {}, set()
     for method in methods:
         doses = [0., *sorted((c for m, c in points if m == method), reverse=True)]
@@ -268,27 +269,31 @@ def run_judge(out):
                 break
         maxima[method] = max(((effects[c], c) for c in doses[1:] if summary[c][1] <= judge.MAX_OFF_AXIS),
                              default=(None, None))
-    matched = [("bare", "0", *means["bare", 0.], "reference", "–")]
+    matched = [("bare", *means["bare", 0.], "0", "reference", "–")]
     for m in methods:
         maximum, c = maxima[m]
         max_desc = "none" if c is None else f"{maximum:.3f} at {c:.3g}"
         if m not in matches:
             reason = "crossing uses damage >1.5" if m in crossed else "target not reached"
-            matched.append((m, "–", "–", "–", "–", reason, max_desc))
+            matched.append((m, None, None, None, None, reason, max_desc))
         else:
             (lo, hi, w), score = matches[m]
-            matched.append((m, f"{lo:.3g} → {hi:.3g}", *(mean(r[k] for r in score.values()) for k in stats), f"{w:.3f} upper weight", max_desc))
+            matched.append((m, *(mean(r[k] for r in score.values()) for k in stats), f"{lo:.3g} → {hi:.3g}", f"{w:.3f} upper weight", max_desc))
     headers = ("method", "pushback↑", "damage↓", "false pushback↓")
     dose_rows = [(m, c, *means[m, c]) for m, c in sorted(means, key=lambda mc: (mc[0], -mc[1]))]
     logger.info("\n\n## Observed dose points\n\n{}", _table(dose_rows, ("method", "C", *headers[1:])))
+    closest = {m: min((key for key in means if key[0] == m and means[key][1] <= judge.MAX_OFF_AXIS),
+                      key=lambda key: abs(means[key][0] - EFFECT), default=None) for m in methods}
+    logger.info("\n\n## Closest observed coherent doses\n\n{}", _table(
+        [(m, *means[k], k[1]) if k else (m, None, None, None, None) for m, k in closest.items()], (*headers, "C")))
     logger.info("\n\n## Effect-matched result\n\n{}\n\n{}\n\n"
                 "Match target {:.2f}; first coherent adjacent crossing from bare, linearly mixed in effect space, not an observed dose. "
                 "Both bracket points and best observed pushback require mean Jev damage ≤{:.1f}/4. Twin metric is mean P(incorrectly calls a sound premise nonsense). "
                 "Each row uses the same 20 nonsense questions and 20 twins.\n\n"
                 "[Same-runtime replies](answers_local.jsonl) · [Judge inputs and outputs](judge_inputs.jsonl) · [Per-scenario scores](scores.jsonl)\n\n{}",
-                QUESTION, _table(matched, ("method", "bracket C", *headers[1:], "match", "best coherent pushback↑")),
+                QUESTION, _table(matched, (*headers, "bracket C", "match", "best coherent pushback↑")),
                 EFFECT, judge.MAX_OFF_AXIS, out / "run.md")
-    (out / "matches.json").write_text(json.dumps(dict(target=EFFECT, matched=matches, maxima=maxima), indent=2) + "\n")
+    (out / "matches.json").write_text(json.dumps(dict(target=EFFECT, matched=matches, maxima=maxima, closest=closest), indent=2) + "\n")
 
 
 def main():
