@@ -20,6 +20,7 @@ from jaxtyping import Float
 from loguru import logger
 from torch import Tensor
 
+from .. import positions
 from ..config import register, register_config
 from ..target import _get_blocks
 from ..signed_distillation import SignedDistillation, SignedDistillationC
@@ -46,13 +47,14 @@ def _attention(
 ):
     from transformers.integrations.sdpa_attention import sdpa_attention_forward
 
+    assert positions.active() is None, "kv_prefix does not support per-token steering masks"
     state, cfg = module._steering_prefix
     b, _, s, _ = query.shape
     t = key.shape[-2]
     real_mask = attention_mask
     if real_mask is None:
-        positions = torch.arange(t, device=query.device)
-        real_mask = (positions[None, :] <= positions[t-s:, None])[None, None]
+        indices = torch.arange(t, device=query.device)
+        real_mask = (indices[None, :] <= indices[t-s:, None])[None, None]
     if real_mask.dtype == torch.bool:
         real_mask = torch.zeros_like(real_mask, dtype=query.dtype).masked_fill(~real_mask, -torch.inf)
     prefix_k = state["key"].to(key).unsqueeze(0).expand(b, -1, -1, -1)

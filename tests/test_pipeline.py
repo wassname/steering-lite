@@ -227,6 +227,13 @@ def test_pipeline(method, request, tmp_path):
             torch.testing.assert_close(cached_logits[:, -1], logits()[:, -1], atol=1e-5, rtol=1e-4)
             assert prefix.past_key_values.layers[2].get_seq_length() == prompt.shape[1]
             assert model.generate(prompt, max_new_tokens=2, do_sample=False).shape[1] > prompt.shape[1]
+            if method == "kv_prefix":
+                from steering_lite.signed_distillation import _replay_inputs
+
+                context = prompt[0].tolist()
+                padded, _ = _replay_inputs([context, context * 2], [[1], [1]], 0, prompt.device)
+                steered = model(**padded, use_cache=False).logits
+                torch.testing.assert_close(steered[0, -1], logits()[0, -1], atol=1e-5, rtol=1e-4)
 
     # save/load round-trip: identical logits with same coeff
     path = str(tmp_path / f"{method}.safetensors")

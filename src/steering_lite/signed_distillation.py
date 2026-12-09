@@ -35,8 +35,10 @@ def _replay_inputs(contexts, continuations, pad, device):
         ids.append([pad] * left + context + reply[:-1] + [pad] * right)
         attention.append([0] * left + [1] * (len(context) + len(reply) - 1) + [0] * right)
         valid.append([True] * len(reply) + [False] * right)
-    return {"input_ids": torch.tensor(ids, device=device),
-            "attention_mask": torch.tensor(attention, device=device)}, torch.tensor(valid, device=device)
+    mask = torch.tensor(attention, device=device)
+    position_ids = (mask.cumsum(-1) - 1).masked_fill(mask == 0, 0)
+    return {"input_ids": torch.tensor(ids, device=device), "attention_mask": mask,
+            "position_ids": position_ids}, torch.tensor(valid, device=device)
 
 
 def _logits(model, inputs, valid):
