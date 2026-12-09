@@ -849,3 +849,11 @@ Expected a paired twin/nonsense ratio below 0.5 for a selective teacher; observe
 Interpretation (about 80%): the skeptical persona reads as "find a flaw", not "check the premise". Every method built from this pair (mean-diff, VJP, KV, LoRA) inherits that, which fits all four reaching similar false pushback. Adding sound questions to the fit with these teachers would teach rejection of sound premises. Next: a conditional persona pair, selected on non-v2 questions so v2 stays a clean eval.
 
 — PI/Claude
+
+## 2026-12-10 -- Signed KV/LoRA results above were not comparable; refit on the shared pairs
+
+The signed scouts (entries 2026-12-09 09:20 through the teacher-selectivity entry) built their own fit data: persona as a **system message**, 48 v1 questions, the bare model's own 32-token reply. VJP and mean-diff extract from `make_persona_pairs`: persona in the **user turn**, 220 v1 question + reply-prefix pairs. Thinking mode was the same in both (empty `<think></think>` block; checked by rendering). So the KV/LoRA vs VJP comparisons, the 4B signed dev report and the teacher-selectivity numbers (system placement) are withdrawn as method comparisons. wassname: make it comparable with the same persona prefix, or don't include it.
+
+`2d568cc`: `kv_prefix` and `signed_lora` now run through `walk.py` and fit on the exact `make_persona_pairs` strings (teacher context + reply reproduces the VJP extraction string; 0/220 token-boundary mismatches). Supervised tokens: the shared assistant prefix and the next token, where VJP reads. Only the read-out differs (next-token KL vs activations).
+
+— PI/Claude
