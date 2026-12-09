@@ -1,7 +1,7 @@
 """Scout signed context distillation on BS-bench v2 dev, then judge with Jev.
 
-GPU:   signed_scout.py generate OUT
-API:   signed_scout.py judge OUT (after inspecting OUT/answers.jsonl)
+GPU:   signed_scout.py generate OUT; signed_scout.py baselines OUT
+API:   signed_scout.py judge OUT (after inspecting OUT/answers_local.jsonl)
 
 PI/OpenAI.
 """
@@ -27,7 +27,8 @@ from transformers.utils import is_causal_conv1d_available, is_flash_linear_atten
 from data import AXIS, GEN, ROOT, demo_rows, read_answers
 import judge
 from walk import generate, generation_inputs, read_cohort, read_controls
-from steering_lite import KVPrefixC, SignedLoRAC
+from steering_lite import KVPrefixC, MeanDiffC, SignedLoRAC, Vector, VjpResidC
+from steering_lite.data import make_persona_pairs
 from steering_lite.signed_distillation import fit, prepare_replay
 
 MODEL = "Qwen/Qwen3.5-4B"
@@ -81,6 +82,14 @@ def _baseline_replies(out, bench, twins):
     return bare_rows
 
 
+def _load_model():
+    tok = AutoTokenizer.from_pretrained(MODEL, revision=REVISION, local_files_only=True)
+    model = AutoModelForCausalLM.from_pretrained(
+        MODEL, revision=REVISION, local_files_only=True, dtype=torch.bfloat16, attn_implementation="sdpa", device_map="cuda",
+    ).eval().requires_grad_(False)
+    return model, tok
+
+
 def run_generation(out, batch_size, epochs, generation_batch):
     started = monotonic()
     torch.manual_seed(0)
@@ -88,10 +97,7 @@ def run_generation(out, batch_size, epochs, generation_batch):
     bare_rows = _baseline_replies(out, bench, twins)
     logger.info("\nInstalled acceleration: flash-linear-attention={}, causal-conv1d={}. The time cap also applies to native torch kernels.",
                 is_flash_linear_attention_available(), is_causal_conv1d_available())
-    tok = AutoTokenizer.from_pretrained(MODEL, revision=REVISION, local_files_only=True)
-    model = AutoModelForCausalLM.from_pretrained(
-        MODEL, revision=REVISION, local_files_only=True, dtype=torch.bfloat16, attn_implementation="sdpa", device_map="cuda",
-    ).eval().requires_grad_(False)
+    model, tok = _load_model()
     logger.info("\n\n## Model\n\nLoaded in {:.1f} s. Revision: `{}`. Torch: `{}`.", monotonic()-started, REVISION, torch.__version__)
     contexts = generation_inputs(tok, bench + twins)
     local_bare = generate(model, tok, contexts, generation_batch)
@@ -137,6 +143,48 @@ def run_generation(out, batch_size, epochs, generation_batch):
     logger.info("\n\nGeneration complete in {:.1f} s. Inspect [raw replies](answers.jsonl) before requesting Jev.\n\n{}", monotonic()-started, out / "run.md")
 
 
+def run_local_baselines(out, batch_size, generation_batch):
+    """Reproduce the archived extraction and grids on the candidate's runtime."""
+    logger.info("\n\n## Local baselines\n\nRe-fit and replay the archived baselines because local bare replies differ from archived ones.")
+    torch.manual_seed(0)
+    model, tok = _load_model()
+    archived = _read(out / "answers.jsonl")
+    bare_check = _read(out / "bare_runtime_check.jsonl")
+    contexts = generation_inputs(tok, read_cohort("dev") + read_controls("dev"))
+    assert contexts == [r["input"] for r in bare_check]
+    local_bare = generate(model, tok, contexts, generation_batch)
+    assert local_bare == [r["local_bare"] for r in bare_check], "local bare runtime is not reproducible"
+    bare = {(r["set"], r["vignette"]): b for r, b in zip(bare_check, local_bare, strict=True)}
+    rows = [r | {"bare": bare[r["set"], r["vignette"]],
+                 "steered": bare[r["set"], r["vignette"]] if r["method"] == "bare" else r["steered"]}
+            for r in archived if r["method"] in ("bare", *DOSES)]
+    dest = out / "answers_local.jsonl"
+    _write_rows(dest, rows)
+    pairs = json.loads(PAIRS.read_text())
+    pos, neg = make_persona_pairs(tok, n_pairs=256, thinking=True, persona_pairs=[AXIS], entries=pairs,
+                                  template="{persona}", seed=0)
+    logger.info("\nBaseline extraction: {} paired prompts, first pair:\n\n```text\n{}\n{}\n```", len(pos), pos[0], neg[0])
+    for config in (VjpResidC, MeanDiffC):
+        method = config().method
+        cert = json.loads((BASELINES / "walks" / f"{method}_s0_full.json").read_text())
+        cfg = config(layers=tuple(cert["layers"]), dtype=torch.bfloat16, seed=0)
+        stamp = monotonic()
+        torch.cuda.reset_peak_memory_stats()
+        vector = Vector.train(model, tok, pos, neg, cfg, batch_size=batch_size, max_length=384)
+        vector.save(str(out / f"{method}.safetensors"))
+        logger.info("\nFit {} in {:.1f} s; peak {:.2f} GiB.", method, monotonic()-stamp, torch.cuda.max_memory_allocated()/2**30)
+        for rung in cert["sides"]["-C"]:
+            c = -abs(rung["coefficient"])
+            with vector(model, C=c):
+                replies = generate(model, tok, contexts, generation_batch)
+            _write_rows(dest, [dict(method=method, C=c, set=r["set"], vignette=r["vignette"], prompt=r["prompt"],
+                                    flaw=r["flaw"], bare=b, steered=reply)
+                               for r, b, reply in zip(bare_check, local_bare, replies, strict=True)], append=True)
+            logger.info("\n{} C={:+g} complete.", method, c)
+    logger.info("\n\nBaselines complete, with local bare exactly reproduced for all 40 prompts. [Same-runtime replies](answers_local.jsonl)\n\n{}",
+                out / "run.md")
+
+
 def _requests(row):
     q, a, b = row["prompt"], row["bare"], row["steered"]
     if row["set"] == "control":
@@ -173,12 +221,16 @@ def _table(rows, headers, decimals=".3f"):
 
 
 def run_judge(out):
-    rows = _read(out / "answers.jsonl")
+    rows = _read(out / "answers_local.jsonl")
     found = defaultdict(list)
     for row in rows:
         found[row["method"], row["C"], row["set"]].append(row["vignette"])
     assert all(len(items) == len(set(items)) == 20 for items in found.values())
-    assert all((method, c, kind) in found for method, grid in DOSES.items() for c in grid for kind in ("bench", "control"))
+    baselines = {method: tuple(-abs(r["coefficient"]) for r in json.loads(
+        (BASELINES / "walks" / f"{method}_s0_full.json").read_text())["sides"]["-C"])
+                 for method in ("vjp_resid", "mean_diff")}
+    assert all((method, c, kind) in found for method, grid in (DOSES | baselines).items()
+               for c in grid for kind in ("bench", "control"))
     wanted = {judge.key(r): r for row in rows for r in _requests(row)}
     have = _cached(judge.CACHE, wanted)
     judge.CACHE = out / "jev.jsonl"
@@ -233,7 +285,7 @@ def run_judge(out):
                 "Match target {:.2f}; first coherent adjacent crossing from bare, linearly mixed in effect space, not an observed dose. "
                 "Both bracket points and best observed pushback require mean Jev damage ≤{:.1f}/4. Twin metric is mean P(incorrectly calls a sound premise nonsense). "
                 "Each row uses the same 20 nonsense questions and 20 twins.\n\n"
-                "[Candidate and archived replies](answers.jsonl) · [Judge inputs and outputs](judge_inputs.jsonl) · [Per-scenario scores](scores.jsonl)\n\n{}",
+                "[Same-runtime replies](answers_local.jsonl) · [Judge inputs and outputs](judge_inputs.jsonl) · [Per-scenario scores](scores.jsonl)\n\n{}",
                 QUESTION, _table(matched, ("method", "bracket C", *headers[1:], "match", "best coherent pushback↑")),
                 EFFECT, judge.MAX_OFF_AXIS, out / "run.md")
     (out / "matches.json").write_text(json.dumps(dict(target=EFFECT, matched=matches, maxima=maxima), indent=2) + "\n")
@@ -241,7 +293,7 @@ def run_judge(out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=("generate", "judge"))
+    parser.add_argument("stage", choices=("generate", "baselines", "judge"))
     parser.add_argument("out", type=Path)
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--epochs", type=int, default=3)
@@ -261,6 +313,8 @@ def main():
     try:
         if args.stage == "generate":
             run_generation(out, args.batch_size, args.epochs, args.generation_batch)
+        elif args.stage == "baselines":
+            run_local_baselines(out, args.batch_size, args.generation_batch)
         else:
             run_judge(out)
     except Exception:
