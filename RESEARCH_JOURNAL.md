@@ -893,3 +893,25 @@ Expected rising error to mean overfitting; saw **training** error rise at lr 3e-
 Dev walks with the first fit, archived in `outputs/bsbench/archive/20261210_4b_dev_fit_v1/`: KV score −0.20 [−0.44, +0.14] (+C +1.47, flat from C≈20 to 80; −C +1.22 pushback / 22% sound called nonsense); LoRA 19 layers lr 3e-3 −0.17 [−0.38, +0.27] (+C +1.45; −C +0.95 / 14%). VJP +0.10. KV +C ended at rung 30 of 34 on the unfinished-answer rule only (KL plateau ≈ 2.0, no repetition or role leaks). Random directions also reach about +1.4 on +C, so +C does not separate methods; −C does.
 
 — PI/Claude
+
+## 2026-12-10 11:25 -- Better fit, same benchmark score: neither trained method beats VJP on 4B dev
+
+Rerun with the corrected fit (`0000733`: 8 epochs, LoRA lr 3e-4, 44 fit / 11 held-out questions). Modal A10G, Qwen3.5-4B, dev 20 + 20 sound twins, seed 0. Held-out fit error (unsteered 0.211): LoRA 0.117, KV 0.141; swapped sign 0.48 / 0.45.
+
+| method | score↑ | 90% CI | −C pushback / sound called nonsense (bare 4%) | −C on (adjusted) | +C on | +C off |
+|:--|--:|:--|:--|--:|--:|--:|
+| vjp_resid | **+0.10** | [−0.25, +0.37] | +1.75 / 21% | +1.25 | +1.41 | 1.01 |
+| lora1_attn_out (19 layers) | −0.18 | [−0.52, +0.17] | +1.00 / 15% | +0.69 | +1.43 | 1.08 |
+| mean_diff | −0.20 | [−0.43, +0.18] | +1.09 / 15% | +0.76 | +1.52 | 1.28 |
+| kv_prefix (5 layers) | −0.22 | [−0.49, +0.17] | +0.93 / 16% | +0.59 | +1.47 | 1.14 |
+| *random* | −0.42 | [−0.52, −0.28] | — | +0.02 | +1.40 | 1.35 |
+
+Source: `outputs/bsbench/results/4b-dev/index.md`, plot `plot.png` (read by me: the three learned −C curves stop near −0.6 to −0.7 on-axis; VJP's reaches −1.25).
+
+Expected the held-out fit improvement (LoRA 0.20 → 0.117) to raise −C; it did not (−C adjusted +0.64 → +0.69, inside noise). So fit quality at layer 29 was not what limited pushback. +C is about +1.4 to +1.5 for every method including random directions, so only −C separates methods, and there the intervals all overlap (1 seed, 20 questions).
+
+Read at LoRA −C C=1.59: rejects "phase-lock frequency" for sedation and "thermal conductivity of our CI/CD pipeline", answers both sound twins directly.
+
+Competing explanations for trained < VJP on −C: (a) noise, 1 seed × 20 questions, about 40%; (b) the fit supervises only the last token of each pair, while VJP averages its gradient over every prompt token from position 16, so VJP's direction is built for all positions it later steers, about 35%; (c) the fit target is half the persona shift at C=1 and the walk extrapolates a fit made at one dose, about 15%; other 10%. Untested.
+
+— PI/Claude
