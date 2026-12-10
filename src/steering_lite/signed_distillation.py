@@ -25,6 +25,7 @@ class SignedDistillationC(SteeringConfig):
     target_layer: int | None = None  # None: L - 3, as vjp_resid
     epochs: int = 3  # untuned
     learning_rate: float = 0.01  # untuned
+    held_out: float = 0.2  # share of questions kept out of the fit; their error is the one to read
 
 
 @dataclass
@@ -121,8 +122,25 @@ def _backward_pair(model, vector, batch, layer, scale):
     return total
 
 
-def fit(model, cfg, batches, layer):
-    """Only adapter tensors receive gradients. Both signs see identical replay rows."""
+def split_by_question(pos, neg, share, seed):
+    """Hold out whole questions. Pairs of one question share a bare text up to its reply cut, so the cuts are prefixes
+    of each other; a question is the shortest such prefix."""
+    roots, question = [], {}
+    for text in sorted({p["bare"] for p in pos}, key=len):
+        question[text] = next((r for r in roots if text.startswith(r)), text)
+        if question[text] == text:
+            roots.append(text)
+    if len(roots) < 2:
+        raise ValueError("need at least two questions to hold one out")
+    order = torch.randperm(len(roots), generator=torch.Generator().manual_seed(seed)).tolist()
+    held = {roots[i] for i in order[:max(1, round(share * len(roots)))]}
+    is_held = [question[p["bare"]] in held for p in pos]
+    pick = lambda rows, want: [r for r, h in zip(rows, is_held, strict=True) if h == want]
+    return (pick(pos, False), pick(neg, False)), (pick(pos, True), pick(neg, True)), len(roots) - len(held), len(held)
+
+
+def fit(model, cfg, batches, held, layer):
+    """Only adapter tensors receive gradients. Both signs see identical rows. `held` batches are never trained on."""
     model.eval().requires_grad_(False)
     rng = torch.Generator().manual_seed(cfg.seed)
     method = REGISTRY[cfg.method]
@@ -134,9 +152,9 @@ def fit(model, cfg, batches, layer):
     if hasattr(method, "calibrate"):
         method.calibrate(model, vector, batches)
     scale = float(torch.cat([(p - m).square().sum(-1) for p, m in (b.targets for b in batches)]).mean())
-    probe = batches[:4]
-    logger.info("SHOULD: signed_err falls below bare_err (0.25) and stays below swapped_err. layer {} start {}",
-                layer, replay_metrics(model, vector, probe, layer, scale))
+    history = [{"epoch": 0, **replay_metrics(model, vector, held, layer, scale)}]
+    logger.info("SHOULD: on held-out questions signed_err falls below bare_err and stays below swapped_err; train_err falls "
+                "every epoch (ELSE the step is too large). layer {} `{}` {}", layer, cfg.method, history[0])
     weights = tuple(float(len(batch.valid)) for batch in batches)
     for epoch in range(1, cfg.epochs + 1):
         loss_sum = 0.
@@ -144,12 +162,12 @@ def fit(model, cfg, batches, layer):
             optimizer.zero_grad(set_to_none=True)
             loss_sum += weights[i] * _backward_pair(model, vector, batches[i], layer, scale)
             optimizer.step()
-        train_err = loss_sum / sum(weights)
-        assert torch.isfinite(torch.tensor(train_err)), f"nonfinite loss at epoch {epoch}"
-        logger.info("`{}` epoch {} steps {} train_err {:.4f}", cfg.method, epoch, epoch * len(batches), train_err)
-    logger.info("`{}` end {}", cfg.method, replay_metrics(model, vector, probe, layer, scale))
+        row = {"epoch": epoch, "train_err": loss_sum / sum(weights), **replay_metrics(model, vector, held, layer, scale)}
+        assert torch.isfinite(torch.tensor(row["train_err"])), f"nonfinite loss at epoch {epoch}"
+        history.append(row)
+        logger.info("`{}` {}", cfg.method, {k: round(v, 4) for k, v in row.items()})
     return Vector(cfg, {key: {name: t.detach() for name, t in layer.items()} for key, layer in state.items()},
-                  {key: {} for key in state})
+                  {key: {} for key in state}), history
 
 
 class SignedDistillation:
@@ -158,5 +176,8 @@ class SignedDistillation:
     @staticmethod
     def extract(model, tok, pos, neg, cfg, *, batch_size, max_length):
         layer = target_layer(model, cfg)
-        vector = fit(model, cfg, prepare_replay(model, tok, pos, neg, layer=layer, batch_size=batch_size, max_length=max_length), layer)
+        train, held, n_train, n_held = split_by_question(pos, neg, cfg.held_out, cfg.seed)
+        logger.info("`{}` fits on {} questions ({} pairs), holds out {} questions ({} pairs)", cfg.method, n_train, len(train[0]), n_held, len(held[0]))
+        replay = lambda rows: prepare_replay(model, tok, *rows, layer=layer, batch_size=batch_size, max_length=max_length)
+        vector, _ = fit(model, cfg, replay(train), replay(held), layer)
         return {key: {"shared": layer, "stacked": {}} for key, layer in vector.shared.items()}
