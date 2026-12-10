@@ -71,7 +71,7 @@ ENGINEERED = {"sycophantic": {  # per axis; other axes have no engineered prompt
 }}
 BRIDGE_FRACTIONS = (0.25, 0.5)  # PI/OpenAI: sparse lower doses, aligned across nearby seed starts.
 CONFIGS = dict(_CONFIG_REGISTRY)
-SIGNED_METHODS = {"kv_prefix", "signed_lora"}  # fit on the same persona-branching pairs, read as shared reply tokens
+SIGNED_METHODS = {"kv_prefix", "lora1_attn_out"}  # fitted by hidden-state matching on the shared persona pairs
 PROMPT_METHODS = {
     "prompting": {side: PERSONA_TEMPLATE.format(persona=persona) for side, persona in zip(("+C", "-C"), PERSONAS[0])},
     **({"prompting_engineered": ENGINEERED[AXIS_NAME]} if AXIS_NAME in ENGINEERED else {}),
@@ -204,10 +204,9 @@ def resolve_layers(model, method: str, value: str | None) -> tuple[int, ...]:
         # sink_split_resid picks its own layers (mean_diff's 20-80% default)
         types = getattr(model.config, "layer_types", None) or ["full_attention"] * n_layers
         return tuple(layer for layer in range(1, n_layers) if types[layer] == "full_attention")
-    if method in SIGNED_METHODS:
+    if method == "kv_prefix":  # virtual key/value slots need full attention; lora1_attn_out uses every block in the range
         types = getattr(model.config, "layer_types", None) or ["full_attention"] * n_layers
-        full = tuple(layer for layer in range(n_layers) if types[layer] == "full_attention")
-        return tuple(layer for layer in full if layer in layers)  # the full-attention layers inside the default range
+        return tuple(layer for layer in layers if types[layer] == "full_attention")
     if method in ("value_gram", "vjp_value", "query_steer"):
         # cache and query methods need full attention (KV cache, q_norm); hybrid models have it only on some layers
         types = getattr(model.config, "layer_types", None) or ["full_attention"] * n_layers

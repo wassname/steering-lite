@@ -1,9 +1,13 @@
-"""Signed rank-1 LoRA (https://arxiv.org/abs/2106.09685) for context distillation.
+"""Rank-1 LoRA (https://arxiv.org/abs/2106.09685) on each block's attention output projection.
 
-Write C * (x @ a) * b to a linear output without changing the base weights.
-The same input-dependent write is trained with opposite signs for the two teachers.
+    y = W x + C * (x @ a) * b
 
-PI/OpenAI.
+W is the frozen projection that writes the token mixer's output to the residual stream: `self_attn.o_proj` on
+full-attention blocks, `linear_attn.out_proj` on Qwen3.5 linear-attention blocks. a (read) and b (write) are fitted by
+hidden-state matching (signed_distillation.py). Unlike a steering vector, the amount written depends on the token.
+The write form follows wassname's contrastive weight steering (cwsteer); the fit does not.
+
+PI/OpenAI, PI/Claude.
 """
 
 from dataclasses import dataclass
@@ -20,15 +24,15 @@ from ..target import find_targets
 
 @register_config
 @dataclass
-class SignedLoRAC(SignedDistillationC):
-    method: str = "signed_lora"
-    target_submodule: str = r"self_attn\.o_proj"
+class Lora1AttnOutC(SignedDistillationC):
+    method: str = "lora1_attn_out"
+    target_submodule: str = r"self_attn\.o_proj|linear_attn\.out_proj"
     learning_rate: float = 0.003  # untuned
 
 
 @register
-class SignedLoRA(SignedDistillation):
-    name = "signed_lora"
+class Lora1AttnOut(SignedDistillation):
+    name = "lora1_attn_out"
 
     @staticmethod
     def initialize(model, cfg, rng):

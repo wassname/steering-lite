@@ -40,7 +40,7 @@ COLORS = {
     "vjp_resid": "#0072b2", "mean_diff": "#d55e00", "pca": "#cc79a7", "vjp_value": "#009e73",
     "value_gram": "#e69f00", "prompting": "#6a3d9a", "prompting_engineered": "#b15928", "random": "#999999",
     "query_steer": "#f0e442", "sink_split": "#000000", "sink_split_resid": "#b8860b", "cache_mean_diff": "#6b4c9a",
-    "kv_prefix": "#8b008b", "signed_lora": "#007f66",
+    "kv_prefix": "#8b008b", "lora1_attn_out": "#007f66",
 }
 # the other steering-lite methods: Tableau-20 colours not used above
 for _method, _color in zip(
@@ -55,7 +55,7 @@ TOP_N_PLOT = 5  # the PNG and the page's default view show the 5 best-scoring le
 LABELS = {
     "vjp_resid": "VJP-resid", "mean_diff": "mean difference", "pca": "PCA", "vjp_value": "VJP-value",
     "value_gram": "Value Gram", "prompting": "persona prompt", "prompting_engineered": "engineered prompt", "random": "random",
-    "kv_prefix": "KV prefix", "signed_lora": "signed LoRA",
+    "kv_prefix": "KV prefix", "lora1_attn_out": "LoRA-1 attn out",
 }
 LABELS |= {method: method for method in COLORS if method not in LABELS}
 

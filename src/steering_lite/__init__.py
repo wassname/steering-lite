@@ -39,7 +39,7 @@ from .variants.query_steer import QuerySteerC
 from .variants.head_out import HeadOutC, load_head_examples
 from .variants.sink_split import SinkSplitC, SinkSplitResidC
 from .variants.kv_prefix import KVPrefixC
-from .variants.signed_lora import SignedLoRAC
+from .variants.lora1_attn_out import Lora1AttnOutC
 
 __all__ = [
     "SteeringConfig",
@@ -73,7 +73,7 @@ __all__ = [
     "SinkSplitC",
     "SinkSplitResidC",
     "KVPrefixC",
-    "SignedLoRAC",
+    "Lora1AttnOutC",
     "record_activations",
     "train",
     "attach",
