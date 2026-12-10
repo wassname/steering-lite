@@ -875,3 +875,21 @@ Source: `outputs/bsbench/results/4b-dev-shared-pairs/index.md`. All intervals ov
 KV: −C broke down at rung 19; **+C never broke down** in 24 rungs (walk raised). KL flattens: 1.33 at C=12.7, 1.40 at 50.8, 1.69 at 203, with answers still coherent and accepting nonsense. Bounded attention mass saturates as intended. Not in the report until the walk has a rule for a saturating side (decision pending with wassname).
 
 — PI/Claude
+
+## 2026-12-10 10:50 -- Fit diagnosis: LoRA step was too large; KV under-trained; both now checked on held-out questions
+
+Review by PI/Gemini-4-Neon: the fit error logged so far was on trained batches. `a94da44` holds out 11 of 55 v1 questions (all 4 reply cuts each) and logs their error per epoch. Job 2559 (local 3090, Qwen3.5-4B, fit only), error at layer 29 / mean|Δ|², held-out unsteered 0.244 ([table](outputs/bsbench/fit-diagnose-4b/run.md)):
+
+| fit | train err ep 1 → 3 → 8 | held-out err ep 3 → 8 |
+|:--|:--|:--|
+| LoRA 19 layers, lr 3e-3 (as run) | 0.202 → 0.268 → 0.257 | 0.219 → 0.201 |
+| LoRA 19 layers, lr 1e-3 | 0.189 → 0.132 → 0.112 | 0.147 → 0.147 |
+| LoRA 19 layers, lr 3e-4 | 0.209 → 0.134 → 0.104 | 0.151 → 0.143 |
+| LoRA 5 layers, lr 3e-3 | 0.192 → 0.197 → 0.186 | 0.188 → 0.179 |
+| KV 5 layers, lr 1e-2 (as run) | 0.261 → 0.186 → 0.143 | 0.196 → 0.174 |
+
+Expected rising error to mean overfitting; saw **training** error rise at lr 3e-3, so the step was too large (both layer counts). LoRA input size is similar on both block kinds (|x| 3–7), so block type is not the cause. At lr ≤ 1e-3 held-out error plateaus near 0.143 while training error keeps falling: a mild gap, no held-out rise. KV starts worse than unsteered (0.326: 7.5% attention on zero-valued slots) and is still improving at 8 epochs. New defaults (`0000733`): 8 epochs; LoRA lr 3e-4. Selection used v1 held-out questions only.
+
+Dev walks with the first fit, archived in `outputs/bsbench/archive/20261210_4b_dev_fit_v1/`: KV score −0.20 [−0.44, +0.14] (+C +1.47, flat from C≈20 to 80; −C +1.22 pushback / 22% sound called nonsense); LoRA 19 layers lr 3e-3 −0.17 [−0.38, +0.27] (+C +1.45; −C +0.95 / 14%). VJP +0.10. KV +C ended at rung 30 of 34 on the unfinished-answer rule only (KL plateau ≈ 2.0, no repetition or role leaks). Random directions also reach about +1.4 on +C, so +C does not separate methods; −C does.
+
+— PI/Claude
