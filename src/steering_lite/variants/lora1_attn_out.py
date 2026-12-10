@@ -27,7 +27,7 @@ from ..target import find_targets
 class Lora1AttnOutC(SignedDistillationC):
     method: str = "lora1_attn_out"
     target_submodule: str = r"self_attn\.o_proj|linear_attn\.out_proj"
-    learning_rate: float = 0.003  # untuned
+    learning_rate: float = 0.0003  # 3e-3 made the training error rise (journal 2026-12-10)
 
 
 @register

@@ -23,8 +23,9 @@ from .vector import Vector
 @dataclass
 class SignedDistillationC(SteeringConfig):
     target_layer: int | None = None  # None: L - 3, as vjp_resid
-    epochs: int = 3  # untuned
-    learning_rate: float = 0.01  # untuned
+    # set from held-out-question error on Qwen3.5-4B (journal 2026-12-10); kv_prefix was still improving at 8 epochs
+    epochs: int = 8
+    learning_rate: float = 0.01
     held_out: float = 0.2  # share of questions kept out of the fit; their error is the one to read
 
 
