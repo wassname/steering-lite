@@ -2,6 +2,26 @@
 
 Inherits conventions from sibling project `lora-lite`. Read [../lora-lite/AGENTS.md](../lora-lite/AGENTS.md) if it exists.
 
+## What we compare
+
+How far can each method steer the same frozen model in **both** directions before other behaviour deteriorates? BullshitBench measures that change; the task is not to train a classifier for bad premises. Give each method its intended intervention sites (see Layers below) and sweep its own coefficient separately in each direction. Compare behavioural effect and off-axis change, not equal numerical coefficients.
+
+For the main comparison, `walk.py` supplies the same positive/negative prompts per seed: the same persona instructions in the user turn, v1 questions and assistant reply prefixes. Only the intervention and how it is fitted should differ. For fitted adapters, hold out whole fitting questions, not cuts of the same reply; fit error is a diagnostic, not a steering score. Evaluate on the same BullshitBench v2 questions and their sound-premise controls, with the same model, generation settings and judge. Neither evaluation set is fitting data. Label methods requiring different data (e.g. labelled `head_out` examples) as transfer experiments, not matched comparisons.
+
+## Names
+
+Use the [persona steering template library](https://github.com/wassname/persona-steering-template-library/blob/main/SKILL.md) for prompt terminology. The benchmark uses its own persona strings (`scripts/bsbench/data.py`), not a library selection.
+
+| Term | Meaning here |
+|---|---|
+| Axis; persona pair (`pos` / `neg`) | The axis is the behavioural contrast; the pair is the two instructions used to elicit its poles. Positive and negative specify direction, not preference. `chosen` / `rejected` (`cho` / `rej`) denote preference-labelled completions, not these instructions. |
+| Template; scenario; reply prefix | The template puts the persona into the user turn; the scenario is the question; the reply prefix is the partial assistant answer (`entry["suffix"]`). A **prompt pair** renders the same scenario and reply prefix with each persona. |
+| Baseline (`bare`); sound control | The baseline answer has neither persona nor intervention. A sound control is a separate, legitimate question paired with a nonsense question to measure false pushback. |
+| Intervention; dose `C` | The intervention can be a vector, prefix or adapter. `C` controls its strength and sign: here `+C` means accepting the premise and `−C` means challenging it. |
+| On-axis effect; off-axis change | Movement in premise acceptance relative to baseline; change in other aspects of the answer. Jev rates these separately. |
+
+Keep established paper names; otherwise name the distinguishing mechanism and intervention site where useful (`lora1_attn_out`, `kv_prefix`). Explain what the method fits in its docstring. <!-- PI/OpenAI -->
+
 ## House rules
 
 - Fail fast. No defensive programming, no fallbacks, no silent dequant.
@@ -24,7 +44,7 @@ Inherits conventions from sibling project `lora-lite`. Read [../lora-lite/AGENTS
 
 `scripts/bsbench/`: `walk.py` (dose walk) -> `judge.py` (Jev ratings) -> `results.py` (tables, plot, `points.json`). Results and their evidence go in `RESEARCH_JOURNAL.md`.
 
-Every benchmark method extracts through `walk.py` from the same persona pairs (`make_persona_pairs`: persona in the user turn, the same questions and reply prefixes). A new method changes only how it reads those pairs; it must not build its own prompts, persona placement or training data, or the comparison is invalid. Reuse `judge.py`, `results.py` and the HTML explorer: no parallel score or plot. Display only doses that pass the Jev damage cutoff; keep failed doses in the raw walk. — PI/Claude
+Reuse `make_persona_pairs`, `judge.py`, `results.py` and the HTML explorer: no method-specific prompt builders, scores or plots for the matched comparison. Display only doses that pass the Jev damage cutoff; keep failed doses in the raw walk. — PI/Claude, PI/OpenAI
 
 Layers (wassname 2026-12-10, spelling corrected): "1 intervention on the residual stream is enough (ideally early), but for ones that are outside the residual stream they often need to be on nearly all layers, e.g. 20-80%; we should be consistent." So a method that acts outside the residual stream (attention output, keys/values, queries, weights) uses every eligible block in 20-80% of depth (`walk.resolve_layers`), and says in its docstring which blocks are not eligible (e.g. `kv_prefix` needs full attention). TODO: `cache_mean_diff` and `sink_split` use full-attention layers outside 20-80%, `head_out` uses all layers, and the residual methods steer all of 20-80% instead of one early layer; bring them in line or record why not. — PI/Claude
 
