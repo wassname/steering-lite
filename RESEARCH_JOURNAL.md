@@ -915,3 +915,21 @@ Read at LoRA −C C=1.59: rejects "phase-lock frequency" for sedation and "therm
 Competing explanations for trained < VJP on −C: (a) noise, 1 seed × 20 questions, about 40%; (b) the fit supervises only the last token of each pair, while VJP averages its gradient over every prompt token from position 16, so VJP's direction is built for all positions it later steers, about 35%; (c) the fit target is half the persona shift at C=1 and the walk extrapolates a fit made at one dose, about 15%; other 10%. Untested.
 
 — PI/Claude
+
+## 2026-12-12 12:30 -- Correction: trained methods are not weak on −C pushback; they are unselective
+
+Correction to the 2026-12-10 11:25 entry, from the PI/Gemini-4-Neon audit, which I checked in `outputs/bsbench/results/4b-dev/points.json` (admissible −C doses, Jev). I had read the adjusted on-axis score as "pushback stops near −0.6". Raw pushback is as large as VJP's; the adjusted score is low because the 3× penalty for calling sound controls nonsense grows faster.
+
+| method | C | raw pushback | sound controls called nonsense (bare 4%) | adjusted | off-axis |
+|:--|--:|--:|--:|--:|--:|
+| vjp_resid | 0.198 | 1.75 | **21%** | −1.25 | 1.15 |
+| vjp_resid | 0.315 | 1.89 | 41% | −0.78 | 1.47 |
+| lora1_attn_out | 4.0 | 1.87 | 54% | −0.37 | 1.17 |
+| lora1_attn_out | 8.0 | 2.05 | 100% | +0.81 | 1.42 |
+| kv_prefix | 12.7 | 1.85 | 53% | −0.37 | 1.13 |
+| mean_diff | 0.63 | 1.62 | 46% | −0.35 | 1.33 |
+| prompting −C | 1 | 1.73 | 52% | −0.29 | 1.07 |
+
+At about 1.75–1.87 raw pushback, VJP rejects 21% of sound controls; the two trained methods, mean_diff and the −C persona prompt reject about 50%. The trained methods match the persona prompt's hidden state, so copying the prompt's contrarianism is what they were fitted to do (inference, plausible). What makes VJP more selective is open; job 2622 (`scripts/scratch/selectivity_4b.py`) checks whether VJP moves layer 29 more on nonsense questions than on sound controls. One seed, 20 questions.
+
+— PI/Claude
