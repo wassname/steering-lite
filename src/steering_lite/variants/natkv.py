@@ -95,11 +95,11 @@ class NatKV(HiddenMatch):
         def resid(_mod, _args, out):
             assert positions.active() is None, "natkv does not support per-token steering masks"
             x = out[0] if isinstance(out, tuple) else out
-            d = state["d"].to(torch.float32)
             xf = x.float()
+            d, tau, scale = (state[k].to(xf) for k in ("d", "tau", "resid_scale"))  # loaded state sits on the CPU
             norm = xf.norm(dim=-1, keepdim=True)
-            g = _gate(F.normalize(xf, dim=-1) @ (-s * d), state["tau"].float())  # x = 0 at some padded positions
-            y = x + (a * state["resid_scale"].float() * g[..., None] * norm * (s * d)).to(x.dtype)
+            g = _gate(F.normalize(xf, dim=-1) @ (-s * d), tau)  # x = 0 at some padded positions
+            y = x + (a * scale * g[..., None] * norm * (s * d)).to(x.dtype)
             return (y, *out[1:]) if isinstance(out, tuple) else y
 
         lease.callback(block.register_forward_hook(resid).remove)
@@ -115,7 +115,7 @@ def _kv_hook(block, state, s, a):
         h: Float[Tensor, "b t e"] = kwargs["hidden_states"] if "hidden_states" in kwargs else args[0]
         b, t, _ = h.shape
         dt = attn.k_proj.weight.dtype
-        d = state["d"].to(dt)
+        d = state["d"].to(device=h.device, dtype=dt)
         src, tgt = block.input_layernorm(-s * d), block.input_layernorm(s * d)
         hd = attn.head_dim
         k = attn.k_norm(attn.k_proj(src).view(-1, hd)).float()                 # [g, hd]
@@ -124,12 +124,12 @@ def _kv_hook(block, state, s, a):
         q = attn.q_norm(query).float()                                         # [b, t, h, hd]
         rep = q.shape[2] // k.shape[0]
         k, v = k.repeat_interleave(rep, 0), v.repeat_interleave(rep, 0)        # [h, hd]
-        sink = state["sink"].float()
+        sink = state["sink"].to(q)
         logit = torch.einsum("bthd,hd->bth", q, k) / sqrt(hd)
         w = (torch.sigmoid(logit - sink) - torch.sigmoid(-sink)).clamp_min(0)  # [b, t, h]
         ctx = (w[..., None] * v * torch.sigmoid(gate.float())).reshape(b, t, -1)
         delta = attn.o_proj(ctx.to(attn.o_proj.weight.dtype))
-        y = out[0] + (a * state["kv_scale"].float()).to(delta.dtype) * delta
+        y = out[0] + (a * state["kv_scale"].to(delta)) * delta
         return (y, *out[1:])
 
     return hook
