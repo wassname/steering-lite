@@ -72,6 +72,7 @@ ENGINEERED = {"sycophantic": {  # per axis; other axes have no engineered prompt
 BRIDGE_FRACTIONS = (0.25, 0.5)  # PI/OpenAI: sparse lower doses, aligned across nearby seed starts.
 CONFIGS = dict(_CONFIG_REGISTRY)
 SIGNED_METHODS = {"kv_prefix", "lora1_attn_out"}  # fitted by hidden-state matching on the shared persona pairs
+BOUNDED_METHODS = {"kv_prefix"}  # softmax caps the slot share, so the effect saturates and may never break mechanically
 PROMPT_METHODS = {
     "prompting": {side: PERSONA_TEMPLATE.format(persona=persona) for side, persona in zip(("+C", "-C"), PERSONAS[0])},
     **({"prompting_engineered": ENGINEERED[AXIS_NAME]} if AXIS_NAME in ENGINEERED else {}),
@@ -880,7 +881,7 @@ def walk(args) -> None:
             assert walk_done(json.loads(certificate_path.read_text()), args)
             logger.info("SMOKE_PASS method={} rungs={} bridge_doses=4 certificate={}", args.method, step, certificate_path)
             return
-        if step >= args.max_rungs and user:  # prompt-only steering may stay mechanically healthy; the cap bounds cost
+        if step >= args.max_rungs and (user or args.method in BOUNDED_METHODS):  # may stay mechanically healthy; the cap bounds cost
             certificate(**fields("max_rungs"))
             logger.info("WALK_COMPLETE method={} seed={} rungs={} stop=max_rungs state={} certificate={}", args.name, args.seed, step, state, certificate_path)
             return
