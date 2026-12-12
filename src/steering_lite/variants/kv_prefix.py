@@ -31,7 +31,7 @@ from ..hidden_match import HiddenMatch, HiddenMatchC
 class KVPrefixC(HiddenMatchC):
     method: str = "kv_prefix"
     slots: int = 8  # untuned
-    target_mass: float | None = 0.075  # median virtual-slot attention share at |C|=1 on the fit data; untuned
+    target_mass: float | None = 0.075  # sets beta0 from the initial keys only; training moves the keys (4B: 0.075 -> ~0.027, journal 2026-12-12); untuned
 
 
 _probe = ContextVar("prefix_attention_probe", default=None)

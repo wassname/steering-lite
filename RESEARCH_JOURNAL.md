@@ -954,3 +954,11 @@ Also: at matched raw pushback ≈1.4, mean_diff (C=0.5, 21%) and VJP (C=0.157, 1
 Explanations for VJP's selectivity, now: (a) noise at the top rung, about 40%; (b) VJP acts on positions or directions this probe ignores (it moves 3.9 |c| mostly off c), about 40%; (c) other, 20%. Not tested: shift at the generated answer tokens, or along the nonsense-minus-sound direction.
 
 — PI/Claude
+
+## 2026-12-12 13:30 -- kv_prefix slot share falls during the fit: 0.075 → about 0.027
+
+Job 2623 (`scripts/scratch/kv_mass_after_fit_4b.py`, local 3090, the 4B dev seed-0 vector, training replay pairs, C=1). beta0 is set so the median head gives the 8 virtual slots 7.5% of attention on the random initial keys. After the fit, median head share per layer: L7 0.028, L11 0.026, L15 0.037, L19 0.026, L23 0.027 (heads 0.006 to 0.145). The optimiser moved the keys so the slots get about a third of the intended share.
+
+Decision: no re-calibration after the fit; it would change the C=1 behaviour the fit was trained to give. A trainable beta0 adds nothing, because the key norms already set the logits. `target_mass` is therefore only an initial share; the docstring says so. The walk sets doses by KL (C0), so this does not change the comparison. It does mean the bound on the slot share at large C is reached later than 0.075 suggests.
+
+— PI/Claude
