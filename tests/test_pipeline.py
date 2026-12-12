@@ -89,7 +89,7 @@ def _make_cfg(method: str, layers=(1,)) -> sl.SteeringConfig:
         "vjp_value":            sl.VjpValueC(**{**common, "layers": (0,)}, target_layer=1, skip_first=0),
         "query_steer":          sl.QuerySteerC(**common),
         "kv_prefix":            sl.KVPrefixC(**{**common, "layers": (2,)}, epochs=2, target_layer=3),
-        "lora1_attn_out":       sl.Lora1AttnOutC(**{**common, "layers": (1, 2)}, epochs=2, target_layer=3),  # linear + full attention block
+        "lora1_attn_out":       sl.Lora1AttnOutC(**{**common, "layers": (1, 2)}, epochs=2, target_layer=3, held_out=0.0),  # linear + full attention block; held_out=0 path
         "head_out":             sl.HeadOutC(**common, n_select=2, ig_items=2, curve_items=2, ig_steps=2, min_change=1e-9),
         # nu_scale / r_scale given: skip the in-extraction iso-KL calibration (slow on CPU; exercised by just smoke-bsbench)
         "sink_split":           sl.SinkSplitC(**{**common, "layers": (1, 2)}, nu_scale=2.0),
@@ -228,7 +228,7 @@ def test_pipeline(method, request, tmp_path):
             assert prefix.past_key_values.layers[2].get_seq_length() == prompt.shape[1]
             assert model.generate(prompt, max_new_tokens=2, do_sample=False).shape[1] > prompt.shape[1]
             if method == "kv_prefix":
-                from steering_lite.signed_distillation import _replay_inputs
+                from steering_lite.hidden_match import _replay_inputs
 
                 context = prompt[0].tolist()
                 padded, _ = _replay_inputs([context, context * 2], [[1], [1]], 0, prompt.device)

@@ -23,12 +23,12 @@ from torch import Tensor
 from .. import positions
 from ..config import register, register_config
 from ..target import _get_blocks
-from ..signed_distillation import SignedDistillation, SignedDistillationC
+from ..hidden_match import HiddenMatch, HiddenMatchC
 
 
 @register_config
 @dataclass
-class KVPrefixC(SignedDistillationC):
+class KVPrefixC(HiddenMatchC):
     method: str = "kv_prefix"
     slots: int = 8  # untuned
     target_mass: float | None = 0.075  # median virtual-slot attention share at |C|=1 on the fit data; untuned
@@ -85,7 +85,7 @@ def _attention(
 
 
 @register
-class KVPrefix(SignedDistillation):
+class KVPrefix(HiddenMatch):
     name = "kv_prefix"
 
     @staticmethod
@@ -122,6 +122,16 @@ class KVPrefix(SignedDistillation):
             logger.info("L{} median head mass on training replay: {:.4f} → {:.4f}; beta0 range {:.2f}..{:.2f}",
                         i, odds.sigmoid().median().item(), (odds + beta).sigmoid().median().item(),
                         beta.min().item(), beta.max().item())
+
+    @staticmethod
+    def after_fit(model, vector, batches):
+        """beta0 was set on the random initial keys; training moves the keys, so the slot share drifts from target_mass."""
+        if vector.cfg.target_mass is None:
+            return
+        for i, positions in _measure_prefix(model, vector, batches, C=1.).items():
+            odds = torch.cat(positions).nanmedian(dim=0).values
+            logger.info("L{} after fit, median head mass at C=1 on training replay: {:.4f} (target {}); heads {:.4f}..{:.4f}",
+                        i, odds.sigmoid().median().item(), vector.cfg.target_mass, odds.sigmoid().min().item(), odds.sigmoid().max().item())
 
     @staticmethod
     def install_target(block, cfg, state):

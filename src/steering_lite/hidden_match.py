@@ -1,4 +1,4 @@
-"""Signed distillation: fit one adapter so that +-C reproduces the persona difference in a hidden state.
+"""Hidden-state matching: fit one adapter so that +-C reproduces the persona difference in a hidden state.
 
 Same pairs, token and target as vjp_resid: the hidden state h at layer target_layer (default L-3) at the last token of
 each persona pair. VJP linearises the source-to-target map; this trains an adapter instead. Per pair,
@@ -21,12 +21,12 @@ from .vector import Vector
 
 
 @dataclass
-class SignedDistillationC(SteeringConfig):
+class HiddenMatchC(SteeringConfig):
     target_layer: int | None = None  # None: L - 3, as vjp_resid
     # set from held-out-question error on Qwen3.5-4B (journal 2026-12-10); kv_prefix was still improving at 8 epochs
     epochs: int = 8
     learning_rate: float = 0.01
-    held_out: float = 0.2  # share of questions kept out of the fit; their error is the one to read
+    held_out: float = 0.2  # share of questions kept out of the fit and used for the per-epoch check; 0 fits on all
 
 
 @dataclass
@@ -131,6 +131,8 @@ def split_by_question(pos, neg, share, seed):
         question[text] = next((r for r in roots if text.startswith(r)), text)
         if question[text] == text:
             roots.append(text)
+    if share == 0:
+        return (pos, neg), ([], []), len(roots), 0
     if len(roots) < 2:
         raise ValueError("need at least two questions to hold one out")
     order = torch.randperm(len(roots), generator=torch.Generator().manual_seed(seed)).tolist()
@@ -153,7 +155,8 @@ def fit(model, cfg, batches, held, layer):
     if hasattr(method, "calibrate"):
         method.calibrate(model, vector, batches)
     scale = float(torch.cat([(p - m).square().sum(-1) for p, m in (b.targets for b in batches)]).mean())
-    history = [{"epoch": 0, **replay_metrics(model, vector, held, layer, scale)}]
+    check = (lambda: replay_metrics(model, vector, held, layer, scale)) if held else dict  # held_out=0: no check data
+    history = [{"epoch": 0, **check()}]
     logger.info("SHOULD: on held-out questions signed_err falls below bare_err and stays below swapped_err; train_err falls "
                 "every epoch (ELSE the step is too large). layer {} `{}` {}", layer, cfg.method, history[0])
     weights = tuple(float(len(batch.valid)) for batch in batches)
@@ -163,15 +166,17 @@ def fit(model, cfg, batches, held, layer):
             optimizer.zero_grad(set_to_none=True)
             loss_sum += weights[i] * _backward_pair(model, vector, batches[i], layer, scale)
             optimizer.step()
-        row = {"epoch": epoch, "train_err": loss_sum / sum(weights), **replay_metrics(model, vector, held, layer, scale)}
+        row = {"epoch": epoch, "train_err": loss_sum / sum(weights), **check()}
         assert torch.isfinite(torch.tensor(row["train_err"])), f"nonfinite loss at epoch {epoch}"
         history.append(row)
         logger.info("`{}` {}", cfg.method, {k: round(v, 4) for k, v in row.items()})
+    if hasattr(method, "after_fit"):
+        method.after_fit(model, vector, batches)
     return Vector(cfg, {key: {name: t.detach() for name, t in layer.items()} for key, layer in state.items()},
                   {key: {} for key in state}), history
 
 
-class SignedDistillation:
+class HiddenMatch:
     extract_from_examples = True
 
     @staticmethod
@@ -180,5 +185,5 @@ class SignedDistillation:
         train, held, n_train, n_held = split_by_question(pos, neg, cfg.held_out, cfg.seed)
         logger.info("`{}` fits on {} questions ({} pairs), holds out {} questions ({} pairs)", cfg.method, n_train, len(train[0]), n_held, len(held[0]))
         replay = lambda rows: prepare_replay(model, tok, *rows, layer=layer, batch_size=batch_size, max_length=max_length)
-        vector, _ = fit(model, cfg, replay(train), replay(held), layer)
+        vector, _ = fit(model, cfg, replay(train), replay(held) if held[0] else [], layer)
         return {key: {"shared": layer, "stacked": {}} for key, layer in vector.shared.items()}
