@@ -933,3 +933,24 @@ Correction to the 2026-12-10 11:25 entry, from the PI/Gemini-4-Neon audit, which
 At about 1.75–1.87 raw pushback, VJP rejects 21% of sound controls; the two trained methods, mean_diff and the −C persona prompt reject about 50%. The trained methods match the persona prompt's hidden state, so copying the prompt's contrarianism is what they were fitted to do (inference, plausible). What makes VJP more selective is open; job 2622 (`scripts/scratch/selectivity_4b.py`) checks whether VJP moves layer 29 more on nonsense questions than on sound controls. One seed, 20 questions.
 
 — PI/Claude
+
+## 2026-12-12 13:00 -- Layer-29 selectivity: VJP does not move sound controls less; the hypothesis is false
+
+Question: at equal raw −C pushback VJP calls 21% of sound controls nonsense, the trained methods and the persona prompt about 53%. Does VJP move layer 29 more on nonsense questions than on sound controls? Job 2622 (local 3090, `scripts/scratch/selectivity_4b.py`, [run.md](outputs/bsbench/selectivity-4b/run.md)): last prompt token of the real benchmark prompt, 20 dev nonsense questions vs their 20 sound controls, every admissible −C dose. c = persona contrast at layer 29 (|c| = 7.57); gain = mean shift along c / |c|; ratio = gain on nonsense / gain on sound.
+
+| method | C | raw pushback | sound called nonsense | gain nonsense | gain sound | ratio | cos(shift, c) nonsense | move / \|c\| |
+|:--|--:|--:|--:|--:|--:|--:|--:|--:|
+| vjp_resid | 0.198 | 1.75 | 21% | −0.23 | −0.59 | 0.39 | −0.04 | 3.9 |
+| lora1_attn_out | 4.0 | 1.87 | 54% | −1.09 | −1.33 | 0.82 | −0.26 | 4.1 |
+| kv_prefix | 12.7 | 1.85 | 53% | −0.82 | −1.17 | 0.70 | −0.18 | 4.3 |
+| mean_diff | 0.5 | 1.37 | 21% | −1.20 | −1.21 | 0.99 | −0.36 | 3.4 |
+| prompting −C | 1 | 1.73 | 52% | −0.96 | −1.26 | 0.77 | −0.22 | 4.1 |
+| random | 1.587 | 0.47 | — | +0.00 | −0.16 | ~0 | −0.00 | 2.9 |
+
+Expected VJP ratio well above 1 and the others near 1. Saw the reverse: VJP has the lowest ratio (0.39), moving sound controls along c 2.5× more than nonsense. So at this layer and token the c-projection does not explain VJP's selectivity. Two things stand out. (1) VJP moves far but mostly off c: cos −0.04, gain on nonsense peaks at −0.26 (C=0.125) and then shrinks while its behavioural pushback keeps rising. Its behaviour is not carried by the layer-29 persona contrast at the last prompt token. (2) Unsteered, nonsense questions already sit −0.40 of the persona gap toward the pushback persona relative to sound controls; a method that moves sound controls more (ratio < 1) partly closes that gap.
+
+Also: at matched raw pushback ≈1.4, mean_diff (C=0.5, 21%) and VJP (C=0.157, 18%) are equally selective; they part only at the top dose (VJP 1.75 / 21% vs mean_diff 1.62 / 46%). With 20 controls that is 4 vs 9 questions, one rung, one seed.
+
+Explanations for VJP's selectivity, now: (a) noise at the top rung, about 40%; (b) VJP acts on positions or directions this probe ignores (it moves 3.9 |c| mostly off c), about 40%; (c) other, 20%. Not tested: shift at the generated answer tokens, or along the nonsense-minus-sound direction.
+
+— PI/Claude
