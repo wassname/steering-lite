@@ -35,7 +35,7 @@ class Lora1AttnOut(HiddenMatch):
     name = "lora1_attn_out"
 
     @staticmethod
-    def initialize(model, cfg, rng):
+    def initialize(model, _tok, cfg, rng, _pos, _neg):
         return {
             name: {"a": torch.randn(mod.in_features, generator=rng) / mod.in_features**0.5,
                    "b": torch.zeros(mod.out_features)}

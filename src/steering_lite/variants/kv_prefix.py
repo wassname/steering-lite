@@ -89,7 +89,7 @@ class KVPrefix(HiddenMatch):
     name = "kv_prefix"
 
     @staticmethod
-    def initialize(model, cfg, rng):
+    def initialize(model, _tok, cfg, rng, _pos, _neg):
         from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5Attention
 
         blocks = _get_blocks(model)
@@ -159,8 +159,9 @@ def _measure_prefix(model, vector, batches, *, C: float, unmodified=False):
     with vector(model, C=C):
         for batch in batches:
             def record(layer, log_odds):
-                tail = log_odds.transpose(1, 2)[:, -batch.valid.shape[1]:]
-                measurements[layer].append(tail.masked_fill(~batch.valid[..., None], torch.nan).flatten(0, 1).cpu())
+                mask = batch.mask.to(log_odds.device)
+                tail = log_odds.transpose(1, 2)[:, -mask.shape[1]:]
+                measurements[layer].append(tail.masked_fill(~mask[..., None], torch.nan).flatten(0, 1).cpu())
                 return unmodified
 
             token = _probe.set(record)

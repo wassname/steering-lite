@@ -99,6 +99,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--max-length", type=int, default=384)
     parser.add_argument("--layers", help="comma-separated zero-based block indices")
     parser.add_argument("--target-layer", type=int)
+    parser.add_argument("--match-tokens", choices=("last", "suffix"), default="last", help="hidden-state-matched methods: supervise the last token or every token after the persona sentence")
     parser.add_argument("--dtype", choices=("float32", "bfloat16", "float16"), help="explicit model precision override")
     parser.add_argument("--head-data", type=Path, help="head_out: labelled decision records in the upstream items format")
     parser.add_argument("--head-source-model", help="model that produced the head-data labels and token IDs")
@@ -161,7 +162,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--signed-modes needs slow_mode and exactly --projection-k signed IDs")
     if args.text_replay and (args.method not in ("mean_diff", "random", "slow_mode") or args.positions != "all" or args.cohort != "dev"):
         parser.error("text replay needs mean_diff, random or slow_mode on dev at all positions")
-    extraction = (("--layers", "layers"), ("--target-layer", "target_layer"), ("--n-pairs", "n_pairs"), ("--max-length", "max_length"), ("--no-think", "no_think"), ("--head-data", "head_data"))
+    extraction = (("--layers", "layers"), ("--target-layer", "target_layer"), ("--match-tokens", "match_tokens"), ("--n-pairs", "n_pairs"), ("--max-length", "max_length"), ("--no-think", "no_think"), ("--head-data", "head_data"))
     changed = [flag for flag, dest in extraction if getattr(args, dest) != parser.get_default(dest)]
     # --smoke writes to its own throw-away tree (outputs/bsbench-smoke), where extract_vector still fails on a mismatched cached vector
     if changed and not args.tag and not args.smoke:
@@ -314,6 +315,8 @@ def extract_vector(args, model, tokenizer, layers) -> Vector:
             "=== extraction pair 0 ===\nPOS:\n{}\nNEG:\n{}\n=== end pair ===", positive[0], negative[0],
         )
     extra = {"target_layer": args.target_layer} if args.method in ("vjp_resid", "vjp_value", *SIGNED_METHODS) else {}
+    if args.method in SIGNED_METHODS:
+        extra["match_tokens"] = args.match_tokens
     if args.method == "head_out":
         extra = {"sources": tuple(selection_identity["sources"])}
         if args.smoke:

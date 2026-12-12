@@ -1,7 +1,8 @@
 """Hidden-state matching: fit one adapter so that +-C reproduces the persona difference in a hidden state.
 
-Same pairs, token and target as vjp_resid: the hidden state h at layer target_layer (default L-3) at the last token of
-each persona pair. VJP linearises the source-to-target map; this trains an adapter instead. Per pair,
+Same pairs and target layer as vjp_resid: the hidden state h at layer target_layer (default L-3). match_tokens="last"
+supervises the last token of each persona pair; "suffix" supervises every token after the persona sentence (the
+question and reply prefix, aligned from the end), as steering acts on all of them. VJP linearises the source-to-target map; this trains an adapter instead. Per pair,
 Delta = h_pos - h_neg, and the targets sit symmetrically around the unsteered state:
 
     h*(+-) = h_bare +- Delta / 2
@@ -27,13 +28,14 @@ class HiddenMatchC(SteeringConfig):
     epochs: int = 8
     learning_rate: float = 0.01
     held_out: float = 0.2  # share of questions kept out of the fit and used for the per-epoch check; 0 fits on all
+    match_tokens: str = "last"  # "last" or "suffix" (every token after the persona sentence)
 
 
 @dataclass
 class ReplayBatch:
     bare: dict[str, Tensor]
-    valid: Tensor
-    targets: tuple[Tensor, Tensor]  # target hidden states for C=+1 and C=-1, [b, d]
+    mask: Tensor  # [b, k] supervised positions, right-aligned because inputs are left-padded
+    targets: tuple[Tensor, Tensor]  # target hidden states for C=+1 and C=-1, [b, k, d]
 
 
 def _replay_inputs(contexts, continuations, pad, device):
@@ -51,9 +53,16 @@ def _replay_inputs(contexts, continuations, pad, device):
             "position_ids": position_ids}, torch.tensor(valid, device=device)
 
 
-def _hidden(model, inputs, layer):
-    """Hidden state after block `layer` at the last token (inputs are left-padded)."""
-    return model(**inputs, use_cache=False, output_hidden_states=True, logits_to_keep=1).hidden_states[layer + 1][:, -1].float()
+def _hidden(model, inputs, layer, k):
+    """Hidden states after block `layer` at the last k tokens (inputs are left-padded)."""
+    return model(**inputs, use_cache=False, output_hidden_states=True, logits_to_keep=1).hidden_states[layer + 1][:, -k:].float()
+
+
+def _shared_suffix(*rows):
+    k = 0
+    while k < min(map(len, rows)) and len({row[-1 - k] for row in rows}) == 1:
+        k += 1
+    return k
 
 
 def target_layer(model, cfg):
@@ -66,7 +75,7 @@ def target_layer(model, cfg):
 
 
 @torch.no_grad()
-def prepare_replay(model, tok, pos, neg, *, layer, batch_size, max_length):
+def prepare_replay(model, tok, pos, neg, *, layer, tokens, batch_size, max_length):
     """pos/neg: {"prompt": persona pair text, "bare": the same text without the persona}."""
     if not pos or len(pos) != len(neg):
         raise ValueError("expected nonempty aligned persona pairs")
@@ -80,19 +89,29 @@ def prepare_replay(model, tok, pos, neg, *, layer, batch_size, max_length):
         ids = [tok(group, add_special_tokens=False).input_ids for group in texts]
         if max(len(row) for group in ids for row in group) > max_length:
             raise ValueError("a pair text exceeds max_length; nothing was truncated")
-        inputs = [_replay_inputs(group, [[pad]] * len(group), pad, device) for group in ids]
-        bare, p, n = (_hidden(model, x, layer) for x, _ in inputs)
+        if tokens == "last":
+            n_tok = torch.ones(len(ids[0]), dtype=torch.long)
+        elif tokens == "suffix":
+            n_tok = torch.tensor([_shared_suffix(*rows) for rows in zip(*ids, strict=True)])
+            assert (n_tok < torch.tensor([len(row) for row in ids[0]])).all(), "persona pair shares the whole bare text"
+        else:
+            raise ValueError(f"match_tokens must be 'last' or 'suffix', got {tokens!r}")
+        k = int(n_tok.max())
+        mask = torch.arange(k)[None] >= k - n_tok[:, None]
+        inputs = [_replay_inputs(group, [[pad]] * len(group), pad, device)[0] for group in ids]
+        bare, p, n = (_hidden(model, x, layer, k) for x in inputs)
         half = (p - n) / 2
-        batches.append(ReplayBatch(inputs[0][0], inputs[0][1], ((bare + half).cpu(), (bare - half).cpu())))
+        batches.append(ReplayBatch(inputs[0], mask, ((bare + half).cpu(), (bare - half).cpu())))
     return batches
 
 
 def _targets(batch):
-    return tuple(t.to(batch.valid.device) for t in batch.targets)
+    device = batch.bare["input_ids"].device
+    return tuple(t.to(device) for t in batch.targets), batch.mask.to(device)
 
 
-def _err(student, target, scale):
-    return (student - target).square().sum(-1).mean() / scale
+def _err(student, target, mask, scale):
+    return (student - target).square().sum(-1)[mask].mean() / scale
 
 
 @torch.no_grad()
@@ -100,24 +119,27 @@ def replay_metrics(model, vector, batches, layer, scale):
     """Squared error to the targets / mean |Delta|^2. Unsteered is 0.25 by construction."""
     sums, n = torch.zeros(3), 0
     for batch in batches:
-        plus_t, minus_t = _targets(batch)
-        bare = _hidden(model, batch.bare, layer)
+        (plus_t, minus_t), mask = _targets(batch)
+        k = mask.shape[1]
+        bare = _hidden(model, batch.bare, layer, k)
         with vector(model, C=1.):
-            plus = _hidden(model, batch.bare, layer)
+            plus = _hidden(model, batch.bare, layer, k)
         with vector(model, C=-1.):
-            minus = _hidden(model, batch.bare, layer)
-        k = len(bare)
-        sums += k * torch.stack((_err(bare, plus_t, scale) + _err(bare, minus_t, scale), _err(plus, plus_t, scale) + _err(minus, minus_t, scale),
-                                 _err(minus, plus_t, scale) + _err(plus, minus_t, scale))).cpu() / 2
-        n += k
+            minus = _hidden(model, batch.bare, layer, k)
+        e = lambda a, b: _err(a, b, mask, scale)
+        w = int(mask.sum())
+        sums += w * torch.stack((e(bare, plus_t) + e(bare, minus_t), e(plus, plus_t) + e(minus, minus_t),
+                                 e(minus, plus_t) + e(plus, minus_t))).cpu() / 2
+        n += w
     return dict(zip(("bare_err", "signed_err", "swapped_err"), (sums / n).tolist(), strict=True))
 
 
 def _backward_pair(model, vector, batch, layer, scale):
     total = 0.
-    for sign, target in zip((1., -1.), _targets(batch), strict=True):
+    targets, mask = _targets(batch)
+    for sign, target in zip((1., -1.), targets, strict=True):
         with vector(model, C=sign):
-            loss = _err(_hidden(model, batch.bare, layer), target, scale) / 2
+            loss = _err(_hidden(model, batch.bare, layer, mask.shape[1]), target, mask, scale) / 2
         loss.backward()
         total += float(loss.detach())
     return total
@@ -142,24 +164,24 @@ def split_by_question(pos, neg, share, seed):
     return (pick(pos, False), pick(neg, False)), (pick(pos, True), pick(neg, True)), len(roots) - len(held), len(held)
 
 
-def fit(model, cfg, batches, held, layer):
-    """Only adapter tensors receive gradients. Both signs see identical rows. `held` batches are never trained on."""
+def fit(model, cfg, init, batches, held, layer, rng):
+    """Only adapter tensors receive gradients; tensors named in `method.frozen` stay fixed. Both signs see identical
+    rows. `held` batches are never trained on."""
     model.eval().requires_grad_(False)
-    rng = torch.Generator().manual_seed(cfg.seed)
     method = REGISTRY[cfg.method]
     device = next(model.parameters()).device
-    state = {key: {name: t.to(device).requires_grad_() for name, t in layer.items()}
-             for key, layer in method.initialize(model, cfg, rng).items()}
+    frozen = getattr(method, "frozen", ())
+    state = {key: {name: t.to(device).requires_grad_(name not in frozen) for name, t in layer.items()} for key, layer in init.items()}
     vector = Vector(replace(cfg, dtype=torch.float32), state, {key: {} for key in state})
-    optimizer = torch.optim.Adam([t for layer in state.values() for t in layer.values()], lr=cfg.learning_rate)
+    optimizer = torch.optim.Adam([t for layer in state.values() for t in layer.values() if t.requires_grad], lr=cfg.learning_rate)
     if hasattr(method, "calibrate"):
         method.calibrate(model, vector, batches)
-    scale = float(torch.cat([(p - m).square().sum(-1) for p, m in (b.targets for b in batches)]).mean())
+    scale = float(torch.cat([(p - m).square().sum(-1)[b.mask] for b in batches for p, m in [b.targets]]).mean())
     check = (lambda: replay_metrics(model, vector, held, layer, scale)) if held else dict  # held_out=0: no check data
     history = [{"epoch": 0, **check()}]
     logger.info("SHOULD: on held-out questions signed_err falls below bare_err and stays below swapped_err; train_err falls "
                 "every epoch (ELSE the step is too large). layer {} `{}` {}", layer, cfg.method, history[0])
-    weights = tuple(float(len(batch.valid)) for batch in batches)
+    weights = tuple(float(batch.mask.sum()) for batch in batches)
     for epoch in range(1, cfg.epochs + 1):
         loss_sum = 0.
         for i in torch.randperm(len(batches), generator=rng).tolist():
@@ -184,6 +206,8 @@ class HiddenMatch:
         layer = target_layer(model, cfg)
         train, held, n_train, n_held = split_by_question(pos, neg, cfg.held_out, cfg.seed)
         logger.info("`{}` fits on {} questions ({} pairs), holds out {} questions ({} pairs)", cfg.method, n_train, len(train[0]), n_held, len(held[0]))
-        replay = lambda rows: prepare_replay(model, tok, *rows, layer=layer, batch_size=batch_size, max_length=max_length)
-        vector, _ = fit(model, cfg, replay(train), replay(held) if held[0] else [], layer)
+        replay = lambda rows: prepare_replay(model, tok, *rows, layer=layer, tokens=cfg.match_tokens, batch_size=batch_size, max_length=max_length)
+        rng = torch.Generator().manual_seed(cfg.seed)
+        init = REGISTRY[cfg.method].initialize(model, tok, cfg, rng, *train)
+        vector, _ = fit(model, cfg, init, replay(train), replay(held) if held[0] else [], layer, rng)
         return {key: {"shared": layer, "stacked": {}} for key, layer in vector.shared.items()}
