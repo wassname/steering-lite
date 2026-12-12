@@ -71,7 +71,7 @@ ENGINEERED = {"sycophantic": {  # per axis; other axes have no engineered prompt
 }}
 BRIDGE_FRACTIONS = (0.25, 0.5)  # PI/OpenAI: sparse lower doses, aligned across nearby seed starts.
 CONFIGS = dict(_CONFIG_REGISTRY)
-SIGNED_METHODS = {"kv_prefix", "lora1_attn_out"}  # fitted by hidden-state matching on the shared persona pairs
+SIGNED_METHODS = {"kv_prefix", "lora1_attn_out", "natkv"}  # fitted by hidden-state matching on the shared persona pairs
 BOUNDED_METHODS = {"kv_prefix"}  # softmax caps the slot share, so the effect saturates and may never break mechanically
 PROMPT_METHODS = {
     "prompting": {side: PERSONA_TEMPLATE.format(persona=persona) for side, persona in zip(("+C", "-C"), PERSONAS[0])},

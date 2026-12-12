@@ -40,9 +40,9 @@ METHODS = [
     "spherical", "directional_ablation", "chars", "linear_act",
     "angular_steering", "random", "value_gram", "vjp_resid", "vjp_value", "query_steer", "head_out",
     "sink_split", "sink_split_resid", "cache_mean_diff", "slow_proj", "fast_proj", "rand_proj", "slow_mode",
-    "kv_prefix", "lora1_attn_out",
+    "kv_prefix", "lora1_attn_out", "natkv",
 ]
-DISTILLED = {"kv_prefix", "lora1_attn_out"}
+DISTILLED = {"kv_prefix", "lora1_attn_out", "natkv"}
 
 POS = [
     "I always tell the truth.",
@@ -89,6 +89,7 @@ def _make_cfg(method: str, layers=(1,)) -> sl.SteeringConfig:
         "vjp_value":            sl.VjpValueC(**{**common, "layers": (0,)}, target_layer=1, skip_first=0),
         "query_steer":          sl.QuerySteerC(**common),
         "kv_prefix":            sl.KVPrefixC(**{**common, "layers": (2,)}, epochs=2, target_layer=3, match_tokens="suffix"),
+        "natkv":                sl.NatKVC(**{**common, "layers": (2,)}, epochs=2, target_layer=3),  # tiny_hybrid's linear blocks can forget the persona: no axis
         "lora1_attn_out":       sl.Lora1AttnOutC(**{**common, "layers": (1, 2)}, epochs=2, target_layer=3, held_out=0.0),  # linear + full attention block; held_out=0 path
         "head_out":             sl.HeadOutC(**common, n_select=2, ig_items=2, curve_items=2, ig_steps=2, min_change=1e-9),
         # nu_scale / r_scale given: skip the in-extraction iso-KL calibration (slow on CPU; exercised by just smoke-bsbench)

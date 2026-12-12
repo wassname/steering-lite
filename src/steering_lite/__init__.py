@@ -40,6 +40,7 @@ from .variants.head_out import HeadOutC, load_head_examples
 from .variants.sink_split import SinkSplitC, SinkSplitResidC
 from .variants.kv_prefix import KVPrefixC
 from .variants.lora1_attn_out import Lora1AttnOutC
+from .variants.natkv import NatKVC
 
 __all__ = [
     "SteeringConfig",
@@ -74,6 +75,7 @@ __all__ = [
     "SinkSplitResidC",
     "KVPrefixC",
     "Lora1AttnOutC",
+    "NatKVC",
     "record_activations",
     "train",
     "attach",
