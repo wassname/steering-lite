@@ -594,7 +594,8 @@ def readme_table(rows: list[dict]) -> str:
     """Short public table: one row per method at each side's best admissible dose, linked to its code.
     Column order is the rule (markdown-tables): index, headline, then its inputs in formula order. PI/OpenAI"""
     def link(method: str) -> str:
-        path = "scripts/bsbench/walk.py" if method in PROMPTS else f"src/steering_lite/variants/{method.removesuffix('_resid') if method == 'sink_split_resid' else method}.py"
+        base = method.split("-")[0]  # tagged variants (method-tag) link to their method's code
+        path = "scripts/bsbench/walk.py" if method in PROMPTS else f"src/steering_lite/variants/{base.removesuffix('_resid') if base == 'sink_split_resid' else base}.py"
         assert (ROOT / path).is_file(), path
         name = f"[{method}]({path})"
         return f"*{name}*" if method in ("random", *PROMPTS) else name

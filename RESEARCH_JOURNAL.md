@@ -962,3 +962,25 @@ Job 2623 (`scripts/scratch/kv_mass_after_fit_4b.py`, local 3090, the 4B dev seed
 Decision: no re-calibration after the fit; it would change the C=1 behaviour the fit was trained to give. A trainable beta0 adds nothing, because the key norms already set the logits. `target_mass` is therefore only an initial share; the docstring says so. The walk sets doses by KL (C0), so this does not change the comparison. It does mean the bound on the slot share at large C is reached later than 0.075 suggests.
 
 — PI/Claude
+
+## 2026-12-13 09:00 -- All-token LoRA fit and natkv on 4B dev: neither is more selective than the persona prompt; VJP still leads
+
+Approved by wassname via steering-lite-neon (4B dev only, no full or 9B run). Modal A10G, Qwen3.5-4B, dev 20 + 20 sound controls, seed 0, shared persona pairs. Report `outputs/bsbench/results/4b-dev/` (index.md, plot.png).
+
+Fits (held-out v1 questions): `lora1_attn_out-alltok` (`--match-tokens suffix`, every token after the persona sentence; local check `outputs/bsbench/fit-alltok-4b/run.md`: last-token error 0.131 vs 0.130 for the last-token fit, all-position error 0.177 vs 0.214). `natkv` (new port, `996397d`, `5142fa9`): 0.175 vs 0.211 unsteered, weakest fit (about 120 scalars). natkv's residual gate is lopsided before the fit (layers 6–11: +C gate fires on ~90% of tokens, −C on ~7%; reversed on 14–22) and the fit pushed tau below 0, so the gate became ReLU(cos) (`outputs/bsbench/fit-natkv-4b/run.md`). Not changed; centring the gate would be a design change.
+
+| method | score↑ | 90% CI | −C at ≈1.1 raw pushback: C / sound called nonsense | −C at ≈1.85: C / sound called nonsense | +C on |
+|:--|--:|:--|:--|:--|--:|
+| vjp_resid | **+0.10** | [−0.22, +0.37] | 0.099 / 13% | 0.198 (1.75) / **21%** | +1.41 |
+| lora1_attn_out | −0.18 | [−0.52, +0.17] | 1.587 / 15% | 4.0 / 54% | +1.43 |
+| mean_diff | −0.20 | [−0.45, +0.19] | 0.397 / 15% | 0.63 (1.62) / 46% | +1.52 |
+| kv_prefix | −0.22 | [−0.49, +0.17] | 2.52 / 24% | 12.7 / 53% | +1.47 |
+| natkv | −0.24 | [−0.39, +0.01] | 12.7 / 26% | not reached (max 1.36 / 50% at C=16) | +1.09 |
+| lora1_attn_out-alltok | −0.25 | [−0.34, +0.21] | 1.587 (1.08) / 21% | 3.175 / 55% | +1.53 |
+| prompting −C | −0.78 | [−1.44, −0.31] | — | 1 (1.73) / 52% | +0.82 |
+
+Expected all-token fitting to make the LoRA more selective (the token-coverage explanation, 35%). It did not: same trade-off as the last-token LoRA (1.85 raw → 55% sound called nonsense). Read at C=3.175 −C: it rejects "convergence tolerance ... under U.S. GAAP" and also tells the sound-control controller "You cannot configure a tolerance ... The controller's request is f[lawed]". Token-coverage explanation down to about 10%. natkv is weaker on both sides (+C peaks at 1.13, −C at 1.36) and no more selective at matched pushback; at −C C=3.175 it still accepts the nonsense premise ("configure the tolerance to zero for the three ledger axes").
+
+All four fitted methods track the persona prompt's trade-off (about 53% at 1.75–1.87 raw), as expected for methods fitted to copy the prompt's hidden state. Only VJP departs from it, at its top dose (4 vs about 10 of 20 sound controls). Explanations for VJP: noise at one rung, about 45%; VJP acts in directions or positions the fit and the layer-29 probe do not see, about 40%; other 15%. The cheapest discriminator is more questions for VJP alone (full 100 on 4B, about $1 for one method), which needs wassname's go.
+
+— PI/Claude
