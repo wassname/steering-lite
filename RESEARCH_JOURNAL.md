@@ -984,3 +984,9 @@ Expected all-token fitting to make the LoRA more selective (the token-coverage e
 All four fitted methods track the persona prompt's trade-off (about 53% at 1.75–1.87 raw), as expected for methods fitted to copy the prompt's hidden state. Only VJP departs from it, at its top dose (4 vs about 10 of 20 sound controls). Explanations for VJP: noise at one rung, about 45%; VJP acts in directions or positions the fit and the layer-29 probe do not see, about 40%; other 15%. The cheapest discriminator is more questions for VJP alone (full 100 on 4B, about $1 for one method), which needs wassname's go.
 
 — PI/Claude
+
+## 2026-12-13 09:20 -- VJP's selectivity holds on all 100 questions (existing report)
+
+Pointed out by PI/Gemini-4-Neon; I checked `outputs/bsbench/results/v5-4b-nonsense-pairs/index.md` (2026-10-06, same model dir `Qwen--Qwen3.5-4B-g2351502a`, cohort full, 100 control questions, 1 seed). At the same dose as on dev (C=0.198), vjp_resid −C gives +1.69 pushback / **17%** sound called nonsense; the −C persona prompt +1.62 / 40%. Score vjp_resid +0.15 [−0.05, +0.31], prompting −0.48, mean_diff −0.35. So the dev gap (21% vs about 53%) is not one-rung noise. Revised for VJP's selectivity: noise about 10%; VJP acts in directions or positions the fit and the layer-29 probe do not see about 70%; other 20%. The trained methods were not run on full.
+
+— PI/Claude
