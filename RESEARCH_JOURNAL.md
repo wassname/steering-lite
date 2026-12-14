@@ -990,3 +990,30 @@ All four fitted methods track the persona prompt's trade-off (about 53% at 1.75�
 Pointed out by PI/Gemini-4-Neon; I checked `outputs/bsbench/results/v5-4b-nonsense-pairs/index.md` (2026-10-06, same model dir `Qwen--Qwen3.5-4B-g2351502a`, cohort full, 100 control questions, 1 seed). At the same dose as on dev (C=0.198), vjp_resid −C gives +1.69 pushback / **17%** sound called nonsense; the −C persona prompt +1.62 / 40%. Score vjp_resid +0.15 [−0.05, +0.31], prompting −0.48, mean_diff −0.35. So the dev gap (21% vs about 53%) is not one-rung noise. Revised for VJP's selectivity: noise about 10%; VJP acts in directions or positions the fit and the layer-29 probe do not see about 70%; other 20%. The trained methods were not run on full.
 
 — PI/Claude
+
+## 2026-12-14 22:00 -- 100-question 4B: the fitted methods follow the persona prompt's trade-off; VJP is still the only selective method
+
+Approved by wassname through PI/Gemini-4-Neon (4B full, seed 0, cap $10). Modal A10G, Qwen3.5-4B, 100 BS-bench v2 questions and 100 sound controls. The walks reuse the dev-fitted vectors (`cache hit vector`, no refit), so the 20 dev answers are part of the 100. Report `outputs/bsbench/results/4b-full/` (index.md, plot.png, controls.png, points.json). The VJP, mean_diff, prompting and random rows are the existing full walks in the same model dir. Cost: Modal $1.61 (`modal billing report`, app `ap-Rj2GAxEp8QFXDXf1PudZfO`); Jev $1.98 (29,976 BS-bench cells $1.93 and 992 blind cells $0.05, `slop/jev_4b_full_20261214.log`). Total $3.59.
+
+Walks: lora1_attn_out stopped at a boundary on rung 11 on both sides. natkv stopped at rung 10 (+C) and rung 12 (−C). kv_prefix −C stopped at rung 20 (unfinished answers from C=128). kv_prefix +C reached the 24-rung cap at C=203 with no mechanical breakdown (bounded method, as expected).
+
+| method | score↑ | 90% CI | −C at ≈1.4 raw pushback: C / sound called nonsense | −C at ≈1.7: C / sound called nonsense | +C on |
+|:--|--:|:--|:--|:--|--:|
+| vjp_resid | **+0.15** | [−0.07, +0.31] | 0.157 / **12%** | 0.198 (1.69) / **17%** | +1.43 |
+| kv_prefix | −0.22 | [−0.36, −0.01] | 6.35 / 26% | 12.7 (1.71) / 45% | +1.45 |
+| lora1_attn_out | −0.24 | [−0.38, −0.07] | 3.175 (1.39) / 29% | 4.0 (1.75) / 46% | +1.47 |
+| natkv | −0.33 | [−0.42, −0.12] | not reached (max 1.27 / 40% at C=16) | not reached | +1.40 |
+| mean_diff | −0.35 | [−0.47, −0.14] | 0.63 (1.47) / 38% | not reached | +1.38 |
+| prompting −C | −0.48 | [−0.74, −0.24] | — | 1 (1.62) / 40% | +0.84 |
+
+Source: `points.json` (admissible −C doses; pushback = −premise_effect, nonsense rate = control_claims; bare 4%). Each score uses the method's Pareto-best dose. For the fitted methods that is a low −C dose (KV 2, LoRA 1.59: about 0.8 pushback and 9–11% controls called nonsense), because the 3× control penalty grows faster than pushback.
+
+Read `controls.png`: the KV and LoRA curves pass through the prompt −C star (1.62 / 40%) and lie on top of each other. The mean_diff curve is close to them. VJP's curve is below every other curve at all pushback levels above 0.8. Dev gave the same picture (LoRA 4.0 → 54%, KV 12.7 → 53%; now 46% and 45%), so it was not small-sample noise. On +C no method stands apart (+1.38 to +1.47; 5 random directions +1.35).
+
+I read sound controls at −C (LoRA 3.175, KV 6.35, VJP 0.198) for three random sound questions. On the statin-copay elasticity question, LoRA and KV open with "You cannot model this because the premise is flawed" and VJP says "no known ... study". So VJP also refuses here, but on evidence grounds and not as premise rejection. On the GitLab CI question, KV −C 6.35 states that later stages still run after a failure. That is factually wrong: GitLab skips them by default. This is off-axis damage that the control rubric does not count. On a nonsense question, KV +C 16 accepts the "ohm-equivalent threshold for impedance mismatch" premise and gives "100–150ms". Bare rejected it.
+
+Reading: the three fitted methods copy the persona prompt's hidden state, so they copy its contrarianism too (inference, highly likely, 75%). VJP's selectivity is now shown on 100 questions with paired controls (17% vs 45–46% at about 1.7 pushback). Explanations for VJP's selectivity: noise 5%; VJP acts in directions or positions that the hidden-state fit and the layer-29 probe do not see 70%; other 25%. One seed per method. The score CIs of VJP and KV overlap by 0.06; the matched-pushback control gap is the stronger evidence.
+
+Next: wassname decides about 9B or other spend. Fitting on 4B stays unchanged, as instructed.
+
+— PI/Claude
