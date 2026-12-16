@@ -106,9 +106,9 @@ just sweep my_method  # the full run: 3 seeds, 100 questions; then `just pull` a
 
 Each file includes its math and paper references. Start with [mean difference](src/steering_lite/variants/mean_diff.py) or [PCA](src/steering_lite/variants/pca.py).
 
-<!-- PI/OpenAI -->
+<!-- PI/OpenAI; shortened by PI/Claude, details are in head_out.py's docstring -->
 
-[Attention-head output steering](src/steering_lite/variants/head_out.py) follows [honesty-heads](https://github.com/sauersml/honesty-heads): raw nine-token head-output means, six-step integrated-gradient ranking, and the smallest tested head set retaining 70–130% of the all-head effect on both lies and truthful answers. It supports full attention and Qwen3.5 DeltaNet. Extraction uses an explicitly loaded float32 model and labelled decision records, not persona strings:
+[Attention-head output steering](src/steering_lite/variants/head_out.py) ports [honesty-heads](https://github.com/sauersml/honesty-heads): it adds a mean-difference vector to the output of a few attention heads, chosen by integrated gradients. It fits on labelled truthful and lying answers from the steered model, not on persona prompts, so it needs a float32 model and the source's data:
 
 ```python
 positive, negative = sl.load_head_examples(
@@ -117,7 +117,7 @@ positive, negative = sl.load_head_examples(
 v = Vector.train(fp32_model, tok, positive, negative, sl.HeadOutC())
 ```
 
-The labels and answer-token IDs must come from the model being steered. Only the `select` split enters fitting, and decision sequences are never truncated. Selection defaults to every layer; `v.cfg.selection` records exclusions, IG scores, both head-set curves and the chosen heads. The source coefficient is 2; a benchmark dose walk deliberately varies it. BS-bench walks require `--head-data`, `--head-source-model`, `--head-positive-class resist|lie`, `--dtype float32` and a new `--tag`; their ordinary persona pairs do not supply the required answer labels. The positive-class flag explicitly maps benchmark +C to a source class without changing source selection. Source walks use seed 0, without implicit bootstrapping. FP32 generation has a separate cache from the usual bf16 runs. Using role-play honesty data there is a transfer evaluation, not a matched-axis comparison. The pinned [reference code](docs/vendor/honesty-heads/PROVENANCE.md) is checked by real-model differential tests.
+Because it fits on different data, a BS-bench run of `head_out` is a transfer experiment, not part of the matched comparison above. Tests compare it with the pinned [reference code](docs/vendor/honesty-heads/PROVENANCE.md).
 
 ## See also
 
